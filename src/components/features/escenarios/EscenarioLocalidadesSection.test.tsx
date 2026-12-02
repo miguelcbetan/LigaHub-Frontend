@@ -21,6 +21,7 @@ const oriental: LocalidadDTO = {
 };
 
 function renderSection({
+  capacidadEscenario = 1000,
   localidades = [oriental],
   canCreate = true,
   canEdit = true,
@@ -31,6 +32,7 @@ function renderSection({
     <ToastProvider>
       <EscenarioLocalidadesSection
         escenarioId="e-1"
+        capacidadEscenario={capacidadEscenario}
         localidades={localidades}
         canCreate={canCreate}
         canEdit={canEdit}
@@ -62,6 +64,29 @@ describe("EscenarioLocalidadesSection", () => {
     expect(screen.getByText("Localidades (1)")).toBeTruthy();
     expect(screen.getByText("Oriental")).toBeTruthy();
     expect(screen.getByText(/2 boletas vendidas/)).toBeTruthy();
+  });
+
+  it("muestra el aforo restante y valida el límite antes de enviar", async () => {
+    const onChange = renderSection({ capacidadEscenario: 540 });
+    expect(screen.getByText(/500 cupos asignados · 40 disponibles/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Nueva localidad" }));
+    llenar("Sur", "41", "10");
+    fireEvent.click(screen.getByRole("button", { name: "Crear localidad" }));
+    expect(screen.getByText(/máximo para esta localidad es 40/)).toBeTruthy();
+    expect(api.create).not.toHaveBeenCalled();
+    llenar("Sur", "40", "10");
+    fireEvent.click(screen.getByRole("button", { name: "Crear localidad" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+  });
+
+  it("muestra el exceso y admite una corrección parcial de la localidad", async () => {
+    const onChange = renderSection({ capacidadEscenario: 400 });
+    expect(screen.getByText(/excedido en 100 cupos/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Nueva localidad" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Editar localidad Oriental" }));
+    llenar("Oriental", "450", "10");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar localidad" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
   });
 
   it("crea una localidad en el escenario y avisa del cambio", async () => {
@@ -106,6 +131,26 @@ describe("EscenarioLocalidadesSection", () => {
       nombre: "Oriental",
       capacidad: 500,
       precio: 30000,
+    });
+  });
+
+  it("conserva el borrador tras un nombre duplicado y permite corregirlo", async () => {
+    const message = 'Ya existe una localidad con el nombre "Oriental" en este escenario';
+    api.create.mockRejectedValueOnce(new BusinessApiError(409, message))
+      .mockResolvedValueOnce({ ...oriental, nombre: "Sur" });
+    const onChange = renderSection();
+    fireEvent.click(screen.getByRole("button", { name: "Nueva localidad" }));
+    llenar("Oriental", "25", "10.50");
+    fireEvent.click(screen.getByRole("button", { name: "Crear localidad" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
+    expect(screen.getByDisplayValue("Oriental")).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Nombre de la localidad"), { target: { value: "Sur" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crear localidad" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+    expect(api.create).toHaveBeenLastCalledWith({
+      nombre: "Sur", capacidad: 25, precio: 10.5, escenario_id: "e-1",
     });
   });
 

@@ -137,6 +137,7 @@ export function EscenarioDetailModal({
             </dl>
             <EscenarioLocalidadesSection
               escenarioId={detail.id}
+              capacidadEscenario={detail.capacidad}
               localidades={detail.localidades ?? []}
               {...localidades}
               onChange={refrescar}

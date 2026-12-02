@@ -151,6 +151,18 @@ export const miAficionadoApi = {
     return request<MiAficionadoDTO>(ME);
   },
 
+  solicitarVinculacion(documento: string) {
+    return request<{ message: string }>(ME + "/vinculacion/solicitudes", {
+      method: "POST", body: { documento },
+    });
+  },
+
+  confirmarVinculacion(clave: string) {
+    return request<MiAficionadoDTO>(ME + "/vinculacion/confirmaciones", {
+      method: "POST", body: { clave },
+    });
+  },
+
   convertirse(input: ConvertirseAficionadoInput) {
     return request<MiAficionadoDTO>(ME, { method: "POST", body: input });
   },
@@ -192,7 +204,7 @@ export const miAficionadoApi = {
   },
 
   retirarEquipo(equipoId: string) {
-    return request<void>(`${ME}/equipos/${encodeURIComponent(equipoId)}`, {
+    return request<{ message: string }>(`${ME}/equipos/${encodeURIComponent(equipoId)}`, {
       method: "DELETE",
     });
   },

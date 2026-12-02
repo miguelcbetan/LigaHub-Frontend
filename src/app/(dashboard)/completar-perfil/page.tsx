@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Heart, MessageCircle, Shirt } from "lucide-react";
 import { ConvertirseAficionadoForm } from "@/components/features/aficionados/ConvertirseAficionadoForm";
+import { RecuperarAficionadoForm } from "@/components/features/aficionados/RecuperarAficionadoForm";
 import { ConvertirseJugadorForm } from "@/components/features/perfiles/ConvertirseJugadorForm";
 import { Badge } from "@/components/ui/Badge";
 import { LinkButton } from "@/components/ui/Button";
@@ -89,6 +90,7 @@ export default function CompletarPerfilPage() {
               description="Sigue a tus equipos, compra boletos y chatea con otros hinchas y jugadores."
               action={perfiles.aficionado ? <Badge tone="success">Ya eres hincha</Badge> : undefined}
             />
+            {!perfiles.aficionado && <RecuperarAficionadoForm onRecuperado={load} />}
             {perfiles.aficionado ? (
               <div className="flex items-center justify-between gap-3 p-5 text-sm">
                 <span className="flex items-center gap-2">

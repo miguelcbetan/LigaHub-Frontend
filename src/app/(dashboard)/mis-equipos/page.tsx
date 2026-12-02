@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Heart, RefreshCw } from "lucide-react";
 import { ConvertirseAficionadoForm } from "@/components/features/aficionados/ConvertirseAficionadoForm";
+import { RecuperarAficionadoForm } from "@/components/features/aficionados/RecuperarAficionadoForm";
 import { MisEquiposPanel } from "@/components/features/aficionados/MisEquiposPanel";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -101,6 +102,7 @@ export default function MisEquiposPage() {
                 : "Completa tus datos para continuar"
           }
         />
+        {!loading && !error && !aficionado && <RecuperarAficionadoForm onRecuperado={load} />}
         {loading || error ? null : aficionado ? (
           <MisEquiposPanel
             aficionado={aficionado}

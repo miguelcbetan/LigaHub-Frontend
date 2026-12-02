@@ -4,6 +4,10 @@ export const ESCENARIO_NOMBRE_MAX = 150;
 export const ESCENARIO_DIRECCION_MAX = 255;
 export const LOCALIDAD_NOMBRE_MAX = 100;
 
+export function cuposAsignados(localidades: EscenarioDTO["localidades"]) {
+  return (localidades ?? []).reduce((total, localidad) => total + localidad.capacidad, 0);
+}
+
 export const porNombre = (a: { nombre: string }, b: { nombre: string }) =>
   a.nombre.localeCompare(b.nombre, "es");
 

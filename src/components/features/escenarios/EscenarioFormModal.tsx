@@ -9,6 +9,7 @@ import { Input, Select } from "@/components/ui/Field";
 import {
   ESCENARIO_DIRECCION_MAX,
   ESCENARIO_NOMBRE_MAX,
+  cuposAsignados,
   esEnteroPositivo,
   mensajeDeError,
   opcionesDePadre,
@@ -75,6 +76,8 @@ export function EscenarioFormModal({
     if (!direccion.trim()) encontrados.direccion = "Ingresa la dirección del escenario.";
     if (!esEnteroPositivo(capacidad)) {
       encontrados.capacidad = "La capacidad debe ser un número entero mayor o igual a 1.";
+    } else if (escenario && Number(capacidad) < Math.min(escenario.capacidad, cuposAsignados(escenario.localidades))) {
+      encontrados.capacidad = `Las localidades ya tienen ${cuposAsignados(escenario.localidades).toLocaleString("es-CO")} cupos asignados. Reduce primero sus capacidades.`;
     }
     return encontrados;
   };

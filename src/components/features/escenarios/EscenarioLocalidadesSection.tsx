@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/Field";
 import { useToast } from "@/context/ToastContext";
 import {
   LOCALIDAD_NOMBRE_MAX,
+  cuposAsignados,
   esEnteroPositivo,
   esPrecioValido,
   formatearPrecio,
@@ -21,6 +22,7 @@ import {
 
 interface EscenarioLocalidadesSectionProps {
   escenarioId: string;
+  capacidadEscenario: number;
   localidades: LocalidadDTO[];
   canCreate: boolean;
   canEdit: boolean;
@@ -46,6 +48,7 @@ const VACIO: Borrador = { nombre: "", capacidad: "", precio: "" };
 
 export function EscenarioLocalidadesSection({
   escenarioId,
+  capacidadEscenario,
   localidades,
   canCreate,
   canEdit,
@@ -61,6 +64,10 @@ export function EscenarioLocalidadesSection({
   const [saving, setSaving] = useState(false);
 
   const ordenadas = [...localidades].sort(porNombre);
+  const asignados = cuposAsignados(localidades);
+  const disponibles = Math.max(0, capacidadEscenario - asignados);
+  const capacidadAnterior = localidades.find((item) => item.id === borrador?.id)?.capacidad ?? 0;
+  const maximo = capacidadAnterior + disponibles;
 
   const abrir = (localidad?: LocalidadDTO) => {
     setPorEliminar(null);
@@ -84,6 +91,8 @@ export function EscenarioLocalidadesSection({
     if (!datos.nombre.trim()) encontrados.nombre = "Ingresa el nombre de la localidad.";
     if (!esEnteroPositivo(datos.capacidad)) {
       encontrados.capacidad = "Debe ser un entero mayor o igual a 1.";
+    } else if (Number(datos.capacidad) > maximo) {
+      encontrados.capacidad = `El máximo para esta localidad es ${maximo.toLocaleString("es-CO")} cupos.`;
     }
     if (!esPrecioValido(datos.precio)) {
       encontrados.precio = "Debe ser mayor o igual a 0 y tener máximo 2 decimales.";
@@ -154,11 +163,20 @@ export function EscenarioLocalidadesSection({
           Localidades ({localidades.length})
         </h3>
         {canCreate && !borrador && (
-          <Button size="sm" leftIcon={<Plus className="size-4" />} onClick={() => abrir()}>
+          <Button size="sm" disabled={disponibles === 0} leftIcon={<Plus className="size-4" />} onClick={() => abrir()}>
             Nueva localidad
           </Button>
         )}
       </div>
+
+      <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-300">
+        {asignados.toLocaleString("es-CO")} cupos asignados · {disponibles.toLocaleString("es-CO")} disponibles
+        {asignados > capacidadEscenario && (
+          <span className="block font-medium text-co-red">
+            El aforo está excedido en {(asignados - capacidadEscenario).toLocaleString("es-CO")} cupos.
+          </span>
+        )}
+      </p>
 
       {error && (
         <p role="alert" className="mb-3 text-sm text-co-red">
@@ -261,6 +279,7 @@ export function EscenarioLocalidadesSection({
               label="Capacidad"
               type="number"
               min={1}
+              max={maximo}
               step={1}
               value={borrador.capacidad}
               onChange={(event) => setBorrador({ ...borrador, capacidad: event.target.value })}

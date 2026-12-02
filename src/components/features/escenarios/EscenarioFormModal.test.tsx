@@ -79,6 +79,18 @@ describe("EscenarioFormModal", () => {
     );
   });
 
+  it("impide reducir la capacidad por debajo del total asignado", () => {
+    const onSubmit = vi.fn();
+    const escenario = { ...cancha, localidades: [
+      { id: "l-1", nombre: "Sur", precio: 10, capacidad: 300, escenario_id: cancha.id },
+    ] };
+    render(<EscenarioFormModal open onClose={vi.fn()} onSubmit={onSubmit} escenarios={escenarios} escenario={escenario} />);
+    llenar(cancha.nombre, cancha.direccion, "299");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(screen.getByText(/300 cupos asignados/)).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("valida cada campo antes de enviar", () => {
     const onSubmit = vi.fn();
     render(
