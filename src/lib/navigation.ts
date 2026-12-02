@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   MapPin,
   Medal,
+  MessageCircle,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -20,6 +21,7 @@ import {
   TicketCheck,
   Trophy,
   UserRound,
+  UserRoundCheck,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -168,6 +170,13 @@ export const NAV_SECTIONS: NavSection[] = [
         requires: (a) => a.hasUrl("/api/profile/me"),
       },
       {
+        href: "/completar-perfil",
+        label: "Mis perfiles",
+        icon: UserRoundCheck,
+        // HU-GH-01: elegir entrar como hincha, como jugador o ambos.
+        requires: (a) => a.hasPermission("/perfiles/me", "GET"),
+      },
+      {
         href: "/mis-equipos",
         label: "Mis equipos",
         icon: Heart,
@@ -191,6 +200,13 @@ export const NAV_SECTIONS: NavSection[] = [
         label: "Mis apuestas",
         icon: Dices,
         requires: (a) => a.hasPermission("/aficionados/me/apuestas", "GET"),
+      },
+      {
+        href: "/mis-chats",
+        label: "Mis chats",
+        icon: MessageCircle,
+        // HU-GH-01 (CA-02): chat privado con hinchas y jugadores.
+        requires: (a) => a.hasPermission("/chat/conversaciones", "GET"),
       },
     ],
   },

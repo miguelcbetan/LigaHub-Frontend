@@ -251,6 +251,7 @@ npm run start
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8181` | URL base de `ms-security`. Si cambias el puerto o el host del backend, actualiza también `security.cors.allowed-origins` en su configuración. |
 
 | `BUSINESS_API_BASE_URL` | `http://localhost:3030` | URL base de `ms_business`. La usan solo las rutas proxy `/api/business/*` en el servidor de Next, no el navegador. |
+| `NEXT_PUBLIC_BUSINESS_WS_URL` | `http://localhost:3030` | URL del WebSocket del chat de `ms_business` (namespace `/chat`, HU-GH-01). El navegador se conecta directamente, porque el proxy de Next no admite WebSocket; `ms_business` debe aceptar este origen en `FRONTEND_ORIGIN`. |
 
 Las variables `NEXT_PUBLIC_*` se incrustan en el build: reinicia `npm run dev` o vuelve a ejecutar `npm run build` tras modificarlas.
 

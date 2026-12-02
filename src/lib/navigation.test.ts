@@ -125,4 +125,20 @@ describe("sports navigation", () => {
     expect(canAccessPath("/apuestas", gestor)).toBe(true);
     expect(canAccessPath("/mis-boletos", gestor)).toBe(false);
   });
+  it("shows Mis chats and Mis perfiles only with the HU-GH-01 permissions (CA-02, CA-15)", () => {
+    const allowed = buildAccess([
+      { method: "GET", url: "/chat/conversaciones", model: "Chat" },
+      { method: "GET", url: "/perfiles/me", model: "Perfil" },
+    ]);
+    const denied = buildAccess([
+      { method: "GET", url: "/aficionados/me", model: "Aficionado" },
+    ]);
+
+    expect(etiquetas(allowed)).toEqual(expect.arrayContaining(["Mis chats", "Mis perfiles"]));
+    expect(canAccessPath("/mis-chats", allowed)).toBe(true);
+    expect(canAccessPath("/completar-perfil", allowed)).toBe(true);
+    expect(etiquetas(denied)).not.toContain("Mis chats");
+    expect(canAccessPath("/mis-chats", denied)).toBe(false);
+    expect(canAccessPath("/completar-perfil", denied)).toBe(false);
+  });
 });
