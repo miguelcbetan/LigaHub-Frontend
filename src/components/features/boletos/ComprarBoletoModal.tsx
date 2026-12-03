@@ -31,9 +31,13 @@ export function ComprarBoletoModal({
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Solo se venden boletos de partidos con escenario y localidades.
+  // HU-GE-04: solo se venden boletos de partidos con la venta habilitada,
+  // escenario y localidades.
   const conEscenario = useMemo(
-    () => partidos.filter((partido) => partido.localidades.length > 0),
+    () =>
+      partidos.filter(
+        (partido) => partido.venta_habilitada && partido.localidades.length > 0,
+      ),
     [partidos],
   );
   const partido = conEscenario.find((item) => item.id === partidoId);
@@ -64,7 +68,7 @@ export function ComprarBoletoModal({
       await onComprar({ partido_id: partido.id, localidad_id: localidad.id });
       onClose();
     } catch (caught) {
-      setError(mensajeDeError(caught, "No se pudo comprar el boleto."));
+      setError(mensajeDeError(caught, "No se pudo iniciar la compra del boleto."));
       if (caught instanceof BusinessApiError && caught.status === 409) {
         setLocalidadId("");
         await onAgotada();
@@ -81,7 +85,7 @@ export function ComprarBoletoModal({
       icon={<Ticket />}
       size="lg"
       title="Comprar boleto"
-      description="Elige un partido programado y la localidad. El precio es el de la localidad."
+      description="Elige el partido y la localidad. Pagarás el precio de la localidad con ePayco; el boleto queda activo cuando ePayco confirme el pago."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -93,7 +97,9 @@ export function ComprarBoletoModal({
             loading={submitting}
             disabled={!localidad || localidad.disponibles <= 0}
           >
-            {localidad ? `Comprar por ${formatearPesos(localidad.precio)}` : "Comprar"}
+            {localidad
+              ? `Pagar ${formatearPesos(localidad.precio)} con ePayco`
+              : "Pagar con ePayco"}
           </Button>
         </>
       }
@@ -110,7 +116,7 @@ export function ComprarBoletoModal({
         )}
         {conEscenario.length === 0 ? (
           <p className="text-sm text-zinc-500">
-            No hay partidos programados con boletería disponible.
+            No hay partidos con venta de boletos habilitada.
           </p>
         ) : (
           <Select

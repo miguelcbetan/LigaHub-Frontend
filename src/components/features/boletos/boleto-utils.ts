@@ -1,5 +1,6 @@
 import type {
   EstadoBoleta,
+  EstadoPago,
   PartidoResumenDTO,
 } from "@/lib/api/business-aficionados";
 import { formatFechaHora } from "@/components/features/partidos/partido-utils";
@@ -7,15 +8,26 @@ import { formatFechaHora } from "@/components/features/partidos/partido-utils";
 type BadgeTone = "neutral" | "blue" | "yellow" | "red" | "success";
 
 export const ESTADO_BOLETA_LABEL: Record<EstadoBoleta, string> = {
+  PENDIENTE_PAGO: "Pendiente de pago",
   ACTIVA: "Activa",
   USADA: "Usada",
   ANULADA: "Anulada",
 };
 
 export const ESTADO_BOLETA_TONE: Record<EstadoBoleta, BadgeTone> = {
+  PENDIENTE_PAGO: "yellow",
   ACTIVA: "success",
   USADA: "neutral",
   ANULADA: "red",
+};
+
+/** HU-GE-04: estado del pago en ePayco. */
+export const ESTADO_PAGO_LABEL: Record<EstadoPago, string> = {
+  PENDIENTE: "Pendiente",
+  APROBADO: "Aprobado",
+  RECHAZADO: "Rechazado",
+  FALLIDO: "Fallido",
+  EXPIRADO: "Expirado",
 };
 
 /** "Tigres vs Leones" (o "Por definir" si falta un equipo). */

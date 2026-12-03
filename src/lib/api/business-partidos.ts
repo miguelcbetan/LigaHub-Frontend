@@ -8,6 +8,8 @@ export interface PartidoDTO {
   id: string;
   fecha_hora: string;
   estado: EstadoPartido;
+  /** HU-GE-04: los aficionados pueden comprar boletos (requiere escenario). */
+  venta_habilitada: boolean;
   equipo_local_id: string;
   equipo_visitante_id: string;
   equipo_local_nombre: string | null;
@@ -36,6 +38,7 @@ export interface PartidoInput {
   /** null quita el escenario asignado. */
   escenario_id?: string | null;
   estado?: EstadoPartido;
+  venta_habilitada?: boolean;
 }
 
 export interface PartidoFilters {

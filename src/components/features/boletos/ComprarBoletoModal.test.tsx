@@ -9,6 +9,7 @@ const clasico: PartidoDisponibleDTO = {
   id: "p-1",
   fecha_hora: "2026-12-01T20:00:00Z",
   estado: "PROGRAMADO",
+  venta_habilitada: true,
   equipo_local_nombre: "Tigres",
   equipo_visitante_nombre: "Leones",
   escenario_id: "e-1",
@@ -27,6 +28,13 @@ const sinEscenario: PartidoDisponibleDTO = {
   escenario_nombre: null,
   localidades: [],
 };
+// HU-GE-04: con escenario, pero el administrador no habilitó la venta.
+const sinVenta: PartidoDisponibleDTO = {
+  ...clasico,
+  id: "p-3",
+  equipo_local_nombre: "Osos",
+  venta_habilitada: false,
+};
 
 function renderModal(onComprar = vi.fn().mockResolvedValue(undefined), onAgotada = vi.fn()) {
   const onClose = vi.fn();
@@ -34,7 +42,7 @@ function renderModal(onComprar = vi.fn().mockResolvedValue(undefined), onAgotada
     <ComprarBoletoModal
       open
       onClose={onClose}
-      partidos={[clasico, sinEscenario]}
+      partidos={[clasico, sinEscenario, sinVenta]}
       onComprar={onComprar}
       onAgotada={onAgotada}
     />,
@@ -45,7 +53,7 @@ function renderModal(onComprar = vi.fn().mockResolvedValue(undefined), onAgotada
 describe("ComprarBoletoModal", () => {
   afterEach(cleanup);
 
-  it("ofrece solo partidos con escenario y deshabilita las localidades agotadas", () => {
+  it("ofrece solo partidos con venta habilitada y escenario, y deshabilita las localidades agotadas", () => {
     renderModal();
 
     const opciones = Array.from(
@@ -64,7 +72,7 @@ describe("ComprarBoletoModal", () => {
 
     fireEvent.change(screen.getByLabelText("Partido"), { target: { value: "p-1" } });
     fireEvent.click(screen.getByRole("button", { name: /Oriental/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Comprar por/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Pagar .* con ePayco/ }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(onComprar).toHaveBeenCalledWith({ partido_id: "p-1", localidad_id: "l-1" });
@@ -78,7 +86,7 @@ describe("ComprarBoletoModal", () => {
 
     fireEvent.change(screen.getByLabelText("Partido"), { target: { value: "p-1" } });
     fireEvent.click(screen.getByRole("button", { name: /Oriental/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Comprar por/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Pagar .* con ePayco/ }));
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("agotada"));
     expect(onAgotada).toHaveBeenCalled();

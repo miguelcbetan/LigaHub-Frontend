@@ -8,6 +8,7 @@ const partido: PartidoDisponibleDTO = {
   id: "p-1",
   fecha_hora: "2026-12-01T20:00:00Z",
   estado: "PROGRAMADO",
+  venta_habilitada: false,
   equipo_local_nombre: "Tigres",
   equipo_visitante_nombre: "Leones",
   escenario_id: null,

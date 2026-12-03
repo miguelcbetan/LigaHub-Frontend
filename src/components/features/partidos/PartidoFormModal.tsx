@@ -8,6 +8,7 @@ import type {
   PartidoInput,
 } from "@/lib/api/business-partidos";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Input, Select } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import {
@@ -47,6 +48,7 @@ export function PartidoFormModal({
   const [escenarioId, setEscenarioId] = useState("");
   const [fechaHora, setFechaHora] = useState("");
   const [estado, setEstado] = useState<EstadoPartido>("PROGRAMADO");
+  const [ventaHabilitada, setVentaHabilitada] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -60,6 +62,7 @@ export function PartidoFormModal({
     setEscenarioId(partido?.escenario_id ?? "");
     setFechaHora(partido ? toDateTimeInput(partido.fecha_hora) : "");
     setEstado(partido?.estado ?? "PROGRAMADO");
+    setVentaHabilitada(partido?.venta_habilitada ?? false);
     setError("");
     setSubmitting(false);
     // Solo se reinicia al abrir; los catálogos pueden llegar después.
@@ -123,6 +126,10 @@ export function PartidoFormModal({
       setError("Indica la fecha y hora del partido.");
       return;
     }
+    if (ventaHabilitada && !escenarioId) {
+      setError("Para habilitar la venta de boletos asigna un escenario al partido.");
+      return;
+    }
     const input: PartidoInput = {
       fecha_hora: fromDateTimeInput(fechaHora),
       equipo_local_id: localId,
@@ -130,6 +137,7 @@ export function PartidoFormModal({
       fase_id: faseId,
       escenario_id: escenarioId || null,
       estado,
+      venta_habilitada: ventaHabilitada,
     };
     if (!partido && !escenarioId) delete input.escenario_id;
 
@@ -306,6 +314,21 @@ export function PartidoFormModal({
               readOnly
             />
           )}
+        </div>
+
+        {/* HU-GE-04: los aficionados solo compran boletos si se habilita. */}
+        <div className="space-y-1">
+          <Checkbox
+            checked={ventaHabilitada}
+            onChange={() => setVentaHabilitada((valor) => !valor)}
+            label="Venta de boletos habilitada"
+            disabled={soloEstado}
+          />
+          <p className="text-xs text-zinc-500">
+            {escenarioId
+              ? "Los aficionados podrán comprar boletos con ePayco mientras el partido esté programado."
+              : "Requiere un escenario asignado."}
+          </p>
         </div>
       </form>
     </Modal>

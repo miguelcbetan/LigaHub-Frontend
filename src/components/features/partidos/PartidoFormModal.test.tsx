@@ -86,7 +86,42 @@ describe("PartidoFormModal", () => {
       equipo_visitante_id: "e-2",
       fase_id: "f-1",
       estado: "PROGRAMADO",
+      venta_habilitada: false,
     });
+  });
+
+  // HU-GE-04: la venta de boletos exige escenario.
+  it("no habilita la venta de boletos sin escenario", async () => {
+    const onSubmit = renderModal({
+      partido: {
+        ...partidoBase,
+        estado: "PROGRAMADO",
+        escenario_id: null,
+        escenario_nombre: null,
+      },
+    });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Venta de boletos habilitada/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(
+      await screen.findByText("Para habilitar la venta de boletos asigna un escenario al partido."),
+    ).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("envía la venta habilitada de un partido con escenario", async () => {
+    const onSubmit = renderModal({
+      partido: { ...partidoBase, estado: "PROGRAMADO" },
+    });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Venta de boletos habilitada/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ venta_habilitada: true, escenario_id: "s-1" }),
+    );
   });
 
   it("al registrar permite cualquier estado y no pide marcador", () => {
@@ -114,6 +149,7 @@ describe("PartidoFormModal", () => {
     id: "p-1",
     fecha_hora: "2026-12-06T01:00:00.000Z",
     estado: "EN_JUEGO",
+    venta_habilitada: false,
     equipo_local_id: "e-1",
     equipo_visitante_id: "e-2",
     equipo_local_nombre: "Once Caldas",

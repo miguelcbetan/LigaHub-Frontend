@@ -82,7 +82,9 @@ export interface MetodoPagoDisponibleDTO {
 /* ---------- HU-C: boletas y apuestas del aficionado ---------- */
 
 export type EstadoPartidoResumen = "PROGRAMADO" | "EN_JUEGO" | "FINALIZADO" | "CANCELADO";
-export type EstadoBoleta = "ACTIVA" | "USADA" | "ANULADA";
+/** PENDIENTE_PAGO: reserva el cupo hasta que ePayco confirme el pago (HU-GE-04). */
+export type EstadoBoleta = "PENDIENTE_PAGO" | "ACTIVA" | "USADA" | "ANULADA";
+export type EstadoPago = "PENDIENTE" | "APROBADO" | "RECHAZADO" | "FALLIDO" | "EXPIRADO";
 export type Pronostico = "LOCAL" | "EMPATE" | "VISITANTE";
 export type EstadoApuesta = "PENDIENTE" | "GANADA" | "PERDIDA" | "ANULADA";
 
@@ -103,6 +105,8 @@ export interface LocalidadDisponibleDTO {
 }
 
 export interface PartidoDisponibleDTO extends PartidoResumenDTO {
+  /** HU-GE-04: solo se venden boletos si el administrador la habilitó. */
+  venta_habilitada: boolean;
   escenario_id: string | null;
   escenario_nombre: string | null;
   localidades: LocalidadDisponibleDTO[];
@@ -118,6 +122,30 @@ export interface MiBoletaDTO {
   escenario_nombre: string | null;
   localidad_id: string;
   localidad_nombre: string;
+}
+
+/** HU-GE-04: pago de una boleta en ePayco. */
+export interface MiPagoResumenDTO {
+  id: string;
+  estado: EstadoPago;
+  monto: number;
+  moneda: string;
+  ref_payco: string | null;
+  respuesta: string | null;
+  fecha_creacion: string;
+  fecha_vencimiento: string;
+  fecha_confirmacion: string | null;
+}
+
+export interface MiPagoDTO extends MiPagoResumenDTO {
+  boleta: MiBoletaDTO;
+}
+
+/** Boleta reservada y la sesión de ePayco para pagarla. */
+export interface CompraBoletaDTO {
+  boleta: MiBoletaDTO;
+  pago: MiPagoResumenDTO;
+  checkout: { session_id: string; test: boolean };
 }
 
 export interface MiApuestaDTO {
@@ -217,9 +245,16 @@ export const miAficionadoApi = {
     return request<MiBoletaDTO[]>(`${ME}/boletas`);
   },
 
-  /** El precio y el estado los fija el servidor (HU-C). */
+  /**
+   * Reserva la boleta y crea la sesión de pago en ePayco (HU-GE-04). El
+   * precio lo fija el servidor; la boleta queda activa cuando ePayco confirma.
+   */
   comprarBoleta(input: { partido_id: string; localidad_id: string }) {
-    return request<MiBoletaDTO>(`${ME}/boletas`, { method: "POST", body: input });
+    return request<CompraBoletaDTO>(`${ME}/boletas`, { method: "POST", body: input });
+  },
+
+  miPago(id: string) {
+    return request<MiPagoDTO>(`${ME}/pagos/${encodeURIComponent(id)}`);
   },
 
   misApuestas() {

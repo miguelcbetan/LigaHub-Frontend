@@ -77,6 +77,7 @@ describe("business aficionados API", () => {
     await miAficionadoApi.partidosDisponibles();
     await miAficionadoApi.misBoletas();
     await miAficionadoApi.comprarBoleta(compra);
+    await miAficionadoApi.miPago("pago/1");
     await miAficionadoApi.misApuestas();
     await miAficionadoApi.apostar(apuesta);
 
@@ -84,6 +85,7 @@ describe("business aficionados API", () => {
       [base + "/partidos-disponibles", "GET", undefined],
       [base + "/boletas", "GET", undefined],
       [base + "/boletas", "POST", JSON.stringify(compra)],
+      [base + "/pagos/pago%2F1", "GET", undefined],
       [base + "/apuestas", "GET", undefined],
       [base + "/apuestas", "POST", JSON.stringify(apuesta)],
     ]);

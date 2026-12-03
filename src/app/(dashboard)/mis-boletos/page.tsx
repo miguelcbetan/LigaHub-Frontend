@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Plus, RefreshCw, Ticket } from "lucide-react";
 import { ComprarBoletoModal } from "@/components/features/boletos/ComprarBoletoModal";
 import { MisBoletosTable } from "@/components/features/boletos/MisBoletosTable";
@@ -18,6 +19,7 @@ import {
   type PartidoDisponibleDTO,
 } from "@/lib/api/business-aficionados";
 import { BusinessApiError } from "@/lib/api/business-torneos";
+import { abrirCheckoutEpayco } from "@/lib/epayco";
 
 /** null = el usuario aún no es aficionado (404 de las rutas de la sesión). */
 const noEsAficionado = (caught: unknown) => {
@@ -27,6 +29,7 @@ const noEsAficionado = (caught: unknown) => {
 
 export default function MisBoletosPage() {
   const { notify } = useToast();
+  const router = useRouter();
   const access = useAccess();
   const canComprar =
     access.hasPermission("/aficionados/me/boletas", "POST") &&
@@ -71,7 +74,7 @@ export default function MisBoletosPage() {
     <>
       <PageHeader
         title="Mis boletos"
-        description="Compra boletos para los partidos programados y consulta los que tienes."
+        description="Compra boletos con ePayco para los partidos con venta habilitada y consulta los que tienes."
         actions={
           <>
             <Button
@@ -117,8 +120,20 @@ export default function MisBoletosPage() {
           partidos={partidos}
           onAgotada={loadPartidos}
           onComprar={async (input) => {
-            const boleta = await miAficionadoApi.comprarBoleta(input);
-            notify(`Boleto comprado en ${boleta.localidad_nombre}.`);
+            // HU-GE-04: Business reserva la boleta y crea la sesión de ePayco.
+            const { boleta, pago, checkout } = await miAficionadoApi.comprarBoleta(input);
+            notify(`Boleto reservado en ${boleta.localidad_nombre}. Completa el pago en ePayco.`);
+            const verResultado = () => router.push(`/mis-boletos/pago/${pago.id}`);
+            try {
+              await abrirCheckoutEpayco({
+                sessionId: checkout.session_id,
+                test: checkout.test,
+                onFinalizar: verResultado,
+              });
+            } catch (caught) {
+              notify(mensajeDeError(caught, "No se pudo abrir el checkout de ePayco."), "error");
+              verResultado();
+            }
             await load();
           }}
         />
