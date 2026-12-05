@@ -25,7 +25,7 @@ export function MisMetodosPagoTable({ registros, onEdit, onDelete, deleting }: P
         </div>
       ),
     },
-    { key: "referencia", header: "Referencia", cell: (item) => item.referencia },
+    { key: "referencia", header: "Referencia", cell: (item) => item.referencia || "—" },
     { key: "fecha", header: "Registro", cell: (item) => fecha.format(new Date(item.fecha_registro)) },
     {
       key: "predeterminado",
@@ -35,11 +35,14 @@ export function MisMetodosPagoTable({ registros, onEdit, onDelete, deleting }: P
     {
       key: "estado",
       header: "Estado",
-      cell: (item) => (
-        <Badge tone={item.estado === "ACTIVO" ? "success" : "neutral"}>
-          {ESTADO_METODO_LABEL[item.estado]}
-        </Badge>
-      ),
+      cell: (item) =>
+        item.metodo_pago_activo === false ? (
+          <Badge tone="red">No disponible</Badge>
+        ) : (
+          <Badge tone={item.estado === "ACTIVO" ? "success" : "neutral"}>
+            {ESTADO_METODO_LABEL[item.estado]}
+          </Badge>
+        ),
     },
   ];
 

@@ -1,68 +1,51 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Coins, Plus, RefreshCw } from "lucide-react";
-import { ApuestaAdminFormModal } from "@/components/features/apuestas/ApuestaAdminFormModal";
+import { Coins, RefreshCw } from "lucide-react";
 import { ApuestasTable, type ApuestaFila } from "@/components/features/apuestas/ApuestasTable";
-import { ESTADO_APUESTA_LABEL } from "@/components/features/apuestas/apuesta-utils";
 import { etiquetaPartido, mensajeDeError } from "@/components/features/boletos/boleto-utils";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Select } from "@/components/ui/Field";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SearchInput } from "@/components/ui/SearchInput";
-import { useToast } from "@/context/ToastContext";
-import { useDisclosure } from "@/hooks/useDisclosure";
-import { useAccess } from "@/lib/access";
-import type { EstadoApuesta } from "@/lib/api/business-aficionados";
 import { businessApuestasApi, type ApuestaDTO } from "@/lib/api/business-apuestas";
 import {
   businessMetodosPagoAficionadoApi,
   type AficionadoSelectorDTO,
-  type MetodoPagoAficionadoDTO,
 } from "@/lib/api/business-metodos-pago-aficionado";
 import { businessPartidosApi, type PartidoDTO } from "@/lib/api/business-partidos";
-
-type Accion =
-  | { tipo: "estado"; apuesta: ApuestaFila; estado: EstadoApuesta }
-  | { tipo: "eliminar"; apuesta: ApuestaFila };
 
 /** Un catálogo que falla (por ejemplo, sin permiso) queda vacío. */
 const orEmpty = <T,>(promise: Promise<T[]>) => promise.catch(() => [] as T[]);
 
+/**
+ * HU-GC-11: el administrador consulta las apuestas, todas o las de un
+ * partido. Se liquidan solas al finalizar o cancelarse el partido.
+ */
 export default function ApuestasPage() {
-  const access = useAccess();
-  const canCreate = access.hasPermission("/apuestas", "POST");
-  const canEdit = access.hasPermission("/apuestas/{id}", "PATCH");
-  const canDelete = access.hasPermission("/apuestas/{id}", "DELETE");
-  const { notify } = useToast();
-
   const [apuestas, setApuestas] = useState<ApuestaDTO[]>([]);
   const [aficionados, setAficionados] = useState<AficionadoSelectorDTO[]>([]);
   const [partidos, setPartidos] = useState<PartidoDTO[]>([]);
-  const [metodos, setMetodos] = useState<MetodoPagoAficionadoDTO[]>([]);
   const [partidoFiltro, setPartidoFiltro] = useState("");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const form = useDisclosure();
-  const confirmacion = useDisclosure<Accion>();
 
-  const load = useCallback(async () => {
+  const loadCatalogos = useCallback(async () => {
+    const [afics, parts] = await Promise.all([
+      orEmpty(businessMetodosPagoAficionadoApi.findAficionados()),
+      orEmpty(businessPartidosApi.findAll()),
+    ]);
+    setAficionados(afics);
+    setPartidos(parts);
+  }, []);
+
+  const loadApuestas = useCallback(async (partidoId: string) => {
     setLoading(true);
     setError(null);
     try {
-      const [lista, afics, parts, mets] = await Promise.all([
-        businessApuestasApi.findAll(),
-        orEmpty(businessMetodosPagoAficionadoApi.findAficionados()),
-        orEmpty(businessPartidosApi.findAll()),
-        orEmpty(businessMetodosPagoAficionadoApi.findAll()),
-      ]);
-      setApuestas(lista);
-      setAficionados(afics);
-      setPartidos(parts);
-      setMetodos(mets);
+      setApuestas(await businessApuestasApi.findAll({ partido_id: partidoId || undefined }));
     } catch (caught) {
       setError(mensajeDeError(caught, "No se pudieron cargar las apuestas."));
     } finally {
@@ -71,15 +54,18 @@ export default function ApuestasPage() {
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadCatalogos();
+  }, [loadCatalogos]);
+
+  useEffect(() => {
+    void loadApuestas(partidoFiltro);
+  }, [loadApuestas, partidoFiltro]);
 
   const filas = useMemo<ApuestaFila[]>(() => {
     const aficionadoPorId = new Map(aficionados.map((a) => [a.id, a]));
     const partidoPorId = new Map(partidos.map((p) => [p.id, p]));
     const texto = query.trim().toLowerCase();
     return apuestas
-      .filter((a) => !partidoFiltro || a.partido_id === partidoFiltro)
       .map((a) => {
         const aficionado = aficionadoPorId.get(a.aficionado_id);
         const partido = partidoPorId.get(a.partido_id);
@@ -91,47 +77,25 @@ export default function ApuestasPage() {
       })
       .filter((a) => !texto || a.aficionado.toLowerCase().includes(texto))
       .sort((a, b) => b.fecha_apuesta.localeCompare(a.fecha_apuesta));
-  }, [apuestas, aficionados, partidos, partidoFiltro, query]);
-
-  const ejecutar = async (accion: Accion) => {
-    try {
-      if (accion.tipo === "eliminar") {
-        await businessApuestasApi.remove(accion.apuesta.id);
-        setApuestas((actual) => actual.filter((a) => a.id !== accion.apuesta.id));
-        notify("Apuesta eliminada.", "error");
-      } else {
-        const updated = await businessApuestasApi.update(accion.apuesta.id, { estado: accion.estado });
-        setApuestas((actual) => actual.map((a) => (a.id === updated.id ? updated : a)));
-        notify(`Apuesta marcada como ${ESTADO_APUESTA_LABEL[updated.estado].toLowerCase()}.`);
-      }
-    } catch (caught) {
-      notify(mensajeDeError(caught, "No se pudo actualizar la apuesta."), "error");
-    }
-  };
-
-  const accion = confirmacion.payload;
+  }, [apuestas, aficionados, partidos, query]);
 
   return (
     <>
       <PageHeader
         eyebrow="Business"
         title="Apuestas"
-        description="Consulta las apuestas de todos los aficionados y liquídalas cuando termine el partido."
+        description="Consulta las apuestas de los aficionados. Se liquidan automáticamente al finalizar o cancelarse el partido; las apuestas de cada partido se habilitan desde Partidos."
         actions={
-          <>
-            <Button
-              variant="secondary"
-              leftIcon={<RefreshCw className="size-4" />}
-              onClick={() => void load()}
-            >
-              Actualizar
-            </Button>
-            {canCreate && (
-              <Button leftIcon={<Plus className="size-4" />} onClick={() => form.open()}>
-                Registrar apuesta
-              </Button>
-            )}
-          </>
+          <Button
+            variant="secondary"
+            leftIcon={<RefreshCw className="size-4" />}
+            onClick={() => {
+              void loadCatalogos();
+              void loadApuestas(partidoFiltro);
+            }}
+          >
+            Actualizar
+          </Button>
         }
       />
 
@@ -166,53 +130,8 @@ export default function ApuestasPage() {
             </div>
           }
         />
-        <ApuestasTable
-          apuestas={filas}
-          onEstado={canEdit ? (apuesta, estado) => confirmacion.open({ tipo: "estado", apuesta, estado }) : undefined}
-          onDelete={canDelete ? (apuesta) => confirmacion.open({ tipo: "eliminar", apuesta }) : undefined}
-        />
+        <ApuestasTable apuestas={filas} />
       </Card>
-
-      {canCreate && (
-        <ApuestaAdminFormModal
-          open={form.isOpen}
-          onClose={form.close}
-          aficionados={aficionados}
-          partidos={partidos}
-          metodos={metodos}
-          onSubmit={async (input) => {
-            const created = await businessApuestasApi.create(input);
-            setApuestas((actual) => [created, ...actual]);
-            notify("Apuesta registrada.");
-          }}
-        />
-      )}
-
-      {(canEdit || canDelete) && (
-        <ConfirmDialog
-          open={confirmacion.isOpen}
-          onClose={confirmacion.close}
-          tone={
-            accion?.tipo === "eliminar" || (accion?.tipo === "estado" && accion.estado === "ANULADA")
-              ? "danger"
-              : "primary"
-          }
-          title={
-            accion?.tipo === "estado"
-              ? `Marcar apuesta como ${ESTADO_APUESTA_LABEL[accion.estado].toLowerCase()}`
-              : "Eliminar apuesta"
-          }
-          confirmLabel={accion?.tipo === "estado" ? "Confirmar" : "Eliminar"}
-          message={
-            accion?.tipo === "estado"
-              ? `La apuesta de ${accion.apuesta.aficionado} para ${accion.apuesta.partido} pasará a ${ESTADO_APUESTA_LABEL[accion.estado].toLowerCase()}.`
-              : `¿Eliminar la apuesta de ${accion?.apuesta.aficionado ?? ""}? Esta acción no se puede deshacer.`
-          }
-          onConfirm={async () => {
-            if (accion) await ejecutar(accion);
-          }}
-        />
-      )}
     </>
   );
 }

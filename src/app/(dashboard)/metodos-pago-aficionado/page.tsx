@@ -144,6 +144,7 @@ export default function MetodosPagoAficionadoPage() {
           open={canEdit && edicion.isOpen}
           onClose={edicion.close}
           registro={edicion.payload}
+          tipo={catalogo.find(({ id }) => id === edicion.payload?.metodo_pago_id)?.tipo}
           onSave={async (input) => {
             if (!edicion.payload) return;
             await api.update(edicion.payload.id, input);

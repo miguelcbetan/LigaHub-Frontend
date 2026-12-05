@@ -150,6 +150,8 @@ describe("PartidoFormModal", () => {
     fecha_hora: "2026-12-06T01:00:00.000Z",
     estado: "EN_JUEGO",
     venta_habilitada: false,
+    apuestas_habilitadas: false,
+    cuotas: null,
     equipo_local_id: "e-1",
     equipo_visitante_id: "e-2",
     equipo_local_nombre: "Once Caldas",

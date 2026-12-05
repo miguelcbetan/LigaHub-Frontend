@@ -72,6 +72,7 @@ describe("business aficionados API", () => {
       pronostico: "EMPATE",
       monto: 10000,
       metodo_pago_aficionado_id: "m-1",
+      cuota_vista: 3,
     } as const;
 
     await miAficionadoApi.partidosDisponibles();
@@ -80,6 +81,9 @@ describe("business aficionados API", () => {
     await miAficionadoApi.miPago("pago/1");
     await miAficionadoApi.misApuestas();
     await miAficionadoApi.apostar(apuesta);
+    await miAficionadoApi.partidosApostables();
+    await miAficionadoApi.cancelarApuesta("ap/1");
+    await miAficionadoApi.resumenApuestas();
 
     expect(fetchMock.mock.calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
       [base + "/partidos-disponibles", "GET", undefined],
@@ -88,6 +92,9 @@ describe("business aficionados API", () => {
       [base + "/pagos/pago%2F1", "GET", undefined],
       [base + "/apuestas", "GET", undefined],
       [base + "/apuestas", "POST", JSON.stringify(apuesta)],
+      [base + "/partidos-apostables", "GET", undefined],
+      [base + "/apuestas/ap%2F1", "DELETE", undefined],
+      [base + "/apuestas/resumen", "GET", undefined],
     ]);
   });
 

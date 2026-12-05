@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Pencil, Swords, Trash2 } from "lucide-react";
+import { Dices, Eye, Pencil, Swords, Trash2 } from "lucide-react";
 import {
   ESTADOS_CERRADOS,
   type PartidoDTO,
@@ -24,6 +24,8 @@ interface PartidosTableProps {
   onView: (partido: PartidoDTO) => void;
   onEdit: (partido: PartidoDTO) => void;
   onDelete: (partido: PartidoDTO) => void;
+  /** HU-GC-11: abre la gestión de apuestas del partido. */
+  onApuestas?: (partido: PartidoDTO) => void;
 }
 
 export function PartidosTable({
@@ -34,6 +36,7 @@ export function PartidosTable({
   onView,
   onEdit,
   onDelete,
+  onApuestas,
 }: PartidosTableProps) {
   const torneoDe = (partido: PartidoDTO) =>
     catalogos.torneos.find(({ id }) => id === partido.torneo_id)?.nombre ?? "—";
@@ -94,7 +97,10 @@ export function PartidosTable({
       key: "estado",
       header: "Estado",
       cell: (partido) => (
-        <Badge tone={ESTADO_TONE[partido.estado]}>{ESTADO_LABEL[partido.estado]}</Badge>
+        <div className="flex flex-col items-start gap-1">
+          <Badge tone={ESTADO_TONE[partido.estado]}>{ESTADO_LABEL[partido.estado]}</Badge>
+          {partido.apuestas_habilitadas && <Badge tone="yellow">Apuestas abiertas</Badge>}
+        </div>
       ),
     },
     {
@@ -106,6 +112,11 @@ export function PartidosTable({
           <IconButton label="Ver detalle del partido" tone="blue" onClick={() => onView(partido)}>
             <Eye />
           </IconButton>
+          {onApuestas && (
+            <IconButton label="Apuestas del partido" tone="blue" onClick={() => onApuestas(partido)}>
+              <Dices />
+            </IconButton>
+          )}
           {canEdit && !ESTADOS_CERRADOS.includes(partido.estado) && (
             <IconButton label="Editar partido" tone="blue" onClick={() => onEdit(partido)}>
               <Pencil />

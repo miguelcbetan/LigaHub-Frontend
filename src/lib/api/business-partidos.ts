@@ -10,6 +10,9 @@ export interface PartidoDTO {
   estado: EstadoPartido;
   /** HU-GE-04: los aficionados pueden comprar boletos (requiere escenario). */
   venta_habilitada: boolean;
+  /** HU-GC-11: el partido recibe apuestas con estas cuotas. */
+  apuestas_habilitadas: boolean;
+  cuotas: Record<"LOCAL" | "EMPATE" | "VISITANTE", number> | null;
   equipo_local_id: string;
   equipo_visitante_id: string;
   equipo_local_nombre: string | null;

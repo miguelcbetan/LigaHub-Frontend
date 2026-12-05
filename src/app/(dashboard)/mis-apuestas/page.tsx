@@ -4,9 +4,15 @@ import { useCallback, useEffect, useState } from "react";
 import { Dices, Plus, RefreshCw } from "lucide-react";
 import { ApostarModal } from "@/components/features/apuestas/ApostarModal";
 import { MisApuestasTable } from "@/components/features/apuestas/MisApuestasTable";
-import { mensajeDeError } from "@/components/features/boletos/boleto-utils";
+import { ResumenApuestasCard } from "@/components/features/apuestas/ResumenApuestasCard";
+import {
+  formatearPesos,
+  mensajeDeError,
+  nombrePartido,
+} from "@/components/features/boletos/boleto-utils";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useToast } from "@/context/ToastContext";
@@ -16,7 +22,8 @@ import {
   miAficionadoApi,
   type MiApuestaDTO,
   type MiMetodoPagoDTO,
-  type PartidoDisponibleDTO,
+  type PartidoApostableDTO,
+  type ResumenApuestasDTO,
 } from "@/lib/api/business-aficionados";
 import { BusinessApiError } from "@/lib/api/business-torneos";
 
@@ -31,46 +38,54 @@ export default function MisApuestasPage() {
   const access = useAccess();
   const canApostar =
     access.hasPermission("/aficionados/me/apuestas", "POST") &&
-    access.hasPermission("/aficionados/me/partidos-disponibles", "GET") &&
+    access.hasPermission("/aficionados/me/partidos-apostables", "GET") &&
     access.hasPermission("/aficionados/me/metodos-pago", "GET");
+  const canCancelar = access.hasPermission("/aficionados/me/apuestas/{id}", "DELETE");
+  const canResumen = access.hasPermission("/aficionados/me/apuestas/resumen", "GET");
 
   const [apuestas, setApuestas] = useState<MiApuestaDTO[] | null>(null);
-  const [partidos, setPartidos] = useState<PartidoDisponibleDTO[]>([]);
+  const [partidos, setPartidos] = useState<PartidoApostableDTO[]>([]);
+  const [resumen, setResumen] = useState<ResumenApuestasDTO | null>(null);
   const [metodos, setMetodos] = useState<MiMetodoPagoDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const nueva = useDisclosure();
+  const cancelacion = useDisclosure<MiApuestaDTO>();
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [mias, disponibles, misMetodos] = await Promise.all([
+      const [mias, apostables, misMetodos, totales] = await Promise.all([
         miAficionadoApi.misApuestas().catch(noEsAficionado),
-        canApostar ? miAficionadoApi.partidosDisponibles() : [],
+        canApostar ? miAficionadoApi.partidosApostables().catch(() => []) : [],
         canApostar ? miAficionadoApi.misMetodosPago().catch(() => []) : [],
+        canResumen ? miAficionadoApi.resumenApuestas().catch(() => null) : null,
       ]);
       setApuestas(mias);
-      setPartidos(disponibles);
+      setPartidos(apostables);
       setMetodos(misMetodos);
+      setResumen(mias ? totales : null);
     } catch (caught) {
       setError(mensajeDeError(caught, "No se pudieron cargar tus apuestas."));
     } finally {
       setLoading(false);
     }
-  }, [canApostar]);
+  }, [canApostar, canResumen]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const sinMetodosActivos = !metodos.some((metodo) => metodo.estado === "ACTIVO");
+  const sinMetodosActivos = !metodos.some(
+    (metodo) => metodo.estado === "ACTIVO" && metodo.metodo_pago_activo !== false,
+  );
 
   return (
     <>
       <PageHeader
         title="Mis apuestas"
-        description="Apuesta al resultado de los partidos programados con tus métodos de pago."
+        description="Apuesta al resultado de los partidos abiertos a apuestas con tus métodos de pago. Las apuestas se liquidan solas al finalizar el partido."
         actions={
           <>
             <Button
@@ -100,6 +115,7 @@ export default function MisApuestasPage() {
           </LinkButton>
         </div>
       )}
+      {resumen && !loading && !error && <ResumenApuestasCard resumen={resumen} />}
       <Card className="overflow-hidden">
         {loading ? (
           <p role="status" className="p-5 text-sm text-zinc-500">
@@ -110,7 +126,10 @@ export default function MisApuestasPage() {
             {error}
           </p>
         ) : apuestas ? (
-          <MisApuestasTable apuestas={apuestas} />
+          <MisApuestasTable
+            apuestas={apuestas}
+            onCancelar={canCancelar ? (apuesta) => cancelacion.open(apuesta) : undefined}
+          />
         ) : (
           <EmptyState
             icon={<Dices />}
@@ -128,7 +147,37 @@ export default function MisApuestasPage() {
           metodos={metodos}
           onApostar={async (input) => {
             await miAficionadoApi.apostar(input);
-            notify("Apuesta registrada.");
+            notify("Apuesta registrada. Te enviamos la confirmación por correo.");
+            await load();
+          }}
+        />
+      )}
+      {canCancelar && (
+        <ConfirmDialog
+          open={cancelacion.isOpen}
+          onClose={cancelacion.close}
+          tone="danger"
+          title="Cancelar apuesta"
+          confirmLabel="Cancelar apuesta"
+          message={
+            cancelacion.payload && (
+              <>
+                Tu apuesta de <strong>{formatearPesos(cancelacion.payload.monto)}</strong> a{" "}
+                <strong>{nombrePartido(cancelacion.payload.partido)}</strong> quedará anulada y se te
+                devolverá el valor apostado. Esta acción no se puede deshacer y solo es posible
+                mientras el partido no haya iniciado.
+              </>
+            )
+          }
+          onConfirm={async () => {
+            const apuesta = cancelacion.payload;
+            if (!apuesta) return;
+            try {
+              await miAficionadoApi.cancelarApuesta(apuesta.id);
+              notify("Apuesta cancelada. Se registró la devolución del valor apostado.");
+            } catch (caught) {
+              notify(mensajeDeError(caught, "No se pudo cancelar la apuesta."), "error");
+            }
             await load();
           }}
         />

@@ -38,7 +38,7 @@ export function MetodosPagoAficionadoTable({ registros, onEdit, onDelete, deleti
         </div>
       ),
     },
-    { key: "referencia", header: "Referencia", cell: (item) => item.referencia },
+    { key: "referencia", header: "Referencia", cell: (item) => item.referencia || "—" },
     {
       key: "predeterminado",
       header: "Predeterminado",

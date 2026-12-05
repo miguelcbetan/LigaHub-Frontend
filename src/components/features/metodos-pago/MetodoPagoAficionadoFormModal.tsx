@@ -4,7 +4,7 @@ import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
-import type { EstadoMetodoPago } from "@/lib/api/business-aficionados";
+import type { EstadoMetodoPago, TipoMetodoPago } from "@/lib/api/business-aficionados";
 import type {
   AficionadoSelectorDTO,
   MetodoPagoAficionadoDTO,
@@ -12,7 +12,7 @@ import type {
   MetodoPagoAficionadoUpdate,
   MetodoPagoCatalogoDTO,
 } from "@/lib/api/business-metodos-pago-aficionado";
-import { ESTADOS_METODO, MAX_REFERENCIA, TIPO_METODO_LABEL, validarReferencia } from "./metodo-pago-utils";
+import { ESTADOS_METODO, MAX_REFERENCIA, REFERENCIA_POR_TIPO, TIPO_METODO_LABEL, validarReferencia } from "./metodo-pago-utils";
 
 type Props = {
   open: boolean;
@@ -24,7 +24,12 @@ type Props = {
       catalogo: MetodoPagoCatalogoDTO[];
       onSave: (input: MetodoPagoAficionadoInput) => Promise<void>;
     }
-  | { registro: MetodoPagoAficionadoDTO; onSave: (input: MetodoPagoAficionadoUpdate) => Promise<void> }
+  | {
+      registro: MetodoPagoAficionadoDTO;
+      /** Tipo del método del registro, para validar la referencia según el tipo. */
+      tipo?: TipoMetodoPago;
+      onSave: (input: MetodoPagoAficionadoUpdate) => Promise<void>;
+    }
 );
 
 export function MetodoPagoAficionadoFormModal(props: Props) {
@@ -45,13 +50,15 @@ function Formulario(props: Props) {
   const [saving, setSaving] = useState(false);
   const aficionados = props.registro ? [] : props.aficionados;
   const metodos = props.registro ? [] : props.catalogo.filter(({ activo }) => activo);
+  const tipo = props.registro ? props.tipo : metodos.find(({ id }) => id === metodoId)?.tipo;
+  const reglaTipo = tipo ? REFERENCIA_POR_TIPO[tipo] : undefined;
   const altaValida =
     aficionados.some(({ id }) => id === aficionadoId) && metodos.some(({ id }) => id === metodoId);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    const errorCampo = validarReferencia(referencia);
+    const errorCampo = validarReferencia(referencia, tipo);
     setErrorReferencia(errorCampo);
     setError(undefined);
     if (errorCampo || (!props.registro && !altaValida)) return;
@@ -116,13 +123,13 @@ function Formulario(props: Props) {
         )}
         <Input
           label="Referencia enmascarada"
-          placeholder="**** 4242"
+          placeholder={reglaTipo?.placeholder ?? "**** 4242"}
           value={referencia}
           maxLength={MAX_REFERENCIA}
           error={errorReferencia}
           onChange={(event) => setReferencia(event.target.value)}
           disabled={saving}
-          required
+          required={reglaTipo?.obligatoria ?? true}
         />
         <label className="flex items-center gap-2 text-sm">
           <input

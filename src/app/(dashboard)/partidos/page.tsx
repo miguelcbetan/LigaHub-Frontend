@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, RefreshCw, Swords } from "lucide-react";
+import { ApuestasPartidoModal } from "@/components/features/apuestas/ApuestasPartidoModal";
 import { PartidoDetalleModal } from "@/components/features/partidos/PartidoDetalleModal";
 import { PartidoFormModal } from "@/components/features/partidos/PartidoFormModal";
 import { PartidosTable } from "@/components/features/partidos/PartidosTable";
@@ -43,6 +44,12 @@ export default function PartidosPage() {
   const canCreate = access.hasPermission("/partidos", "POST");
   const canEdit = access.hasPermission("/partidos/{id}", "PATCH");
   const canDelete = access.hasPermission("/partidos/{id}", "DELETE");
+  // HU-GC-11: apertura de apuestas del partido y reintento de liquidación.
+  const permisosApuestas = {
+    canVer: access.hasPermission("/partidos/{id}/apuestas", "GET"),
+    canConfigurar: access.hasPermission("/partidos/{id}/apuestas", "PATCH"),
+    canLiquidar: access.hasPermission("/partidos/{id}/apuestas/liquidacion", "POST"),
+  };
   // HU-GC-07: goles (anotaciones) del partido.
   const permisosGoles = {
     canCreate: access.hasPermission("/anotaciones", "POST"),
@@ -58,6 +65,7 @@ export default function PartidosPage() {
   const form = useDisclosure<PartidoDTO>();
   const detalle = useDisclosure<PartidoDTO>();
   const confirmDelete = useDisclosure<PartidoDTO>();
+  const apuestas = useDisclosure<PartidoDTO>();
   const { notify } = useToast();
 
   const load = useCallback(async () => {
@@ -179,6 +187,7 @@ export default function PartidosPage() {
           onView={(partido) => detalle.open(partido)}
           onEdit={(partido) => form.open(partido)}
           onDelete={(partido) => confirmDelete.open(partido)}
+          onApuestas={permisosApuestas.canVer ? (partido) => apuestas.open(partido) : undefined}
         />
       </Card>
 
@@ -191,6 +200,26 @@ export default function PartidosPage() {
         onPartidoChange={replace}
       />
 
+      {permisosApuestas.canVer && (
+        <ApuestasPartidoModal
+          open={apuestas.isOpen}
+          onClose={apuestas.close}
+          partido={apuestas.payload ?? null}
+          canConfigurar={permisosApuestas.canConfigurar}
+          canLiquidar={permisosApuestas.canLiquidar}
+          onNotify={(mensaje) => notify(mensaje)}
+          onChange={(estado) =>
+            setPartidos((current) =>
+              current.map((item) =>
+                item.id === estado.partido_id
+                  ? { ...item, apuestas_habilitadas: estado.apuestas_habilitadas, cuotas: estado.cuotas }
+                  : item,
+              ),
+            )
+          }
+        />
+      )}
+
       {(canCreate || canEdit) && (
         <PartidoFormModal
           open={form.isOpen}
@@ -201,12 +230,15 @@ export default function PartidosPage() {
             if (form.payload) {
               const finaliza =
                 form.payload.estado === "EN_JUEGO" && input.estado === "FINALIZADO";
+              const cancela = input.estado === "CANCELADO";
               const updated = await businessPartidosApi.update(form.payload.id, input);
               replace(updated);
               notify(
                 finaliza
-                  ? `Partido “${titulo(updated)}” finalizado. Se enviará el resumen a quienes tienen boleta o apuesta.`
-                  : `Partido “${titulo(updated)}” actualizado.`,
+                  ? `Partido “${titulo(updated)}” finalizado. Sus apuestas quedaron liquidadas y se enviará el resumen a quienes tienen boleta o apuesta.`
+                  : cancela
+                    ? `Partido “${titulo(updated)}” cancelado. Sus apuestas pendientes quedaron anuladas.`
+                    : `Partido “${titulo(updated)}” actualizado.`,
               );
             } else {
               const created = await businessPartidosApi.create(input);

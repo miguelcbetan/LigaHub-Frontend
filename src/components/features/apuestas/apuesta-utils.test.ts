@@ -1,15 +1,37 @@
 import { describe, expect, it } from "vitest";
 import { nombrePartido } from "@/components/features/boletos/boleto-utils";
-import { CUOTAS_POR_DEFECTO, esMontoValido, gananciaPotencial } from "./apuesta-utils";
+import {
+  CUOTAS_POR_DEFECTO,
+  esCuotaValida,
+  esMontoValido,
+  etiquetaLiquidacion,
+  gananciaPotencial,
+} from "./apuesta-utils";
 
 describe("apuesta-utils", () => {
-  it("acepta montos positivos con hasta 2 decimales", () => {
+  it("acepta montos entre 10.000 y 1.000.000 con hasta 2 decimales (HU-GC-11)", () => {
     expect(esMontoValido("10000")).toBe(true);
-    expect(esMontoValido("10.5")).toBe(true);
-    expect(esMontoValido("0")).toBe(false);
-    expect(esMontoValido("10.555")).toBe(false);
+    expect(esMontoValido("1000000")).toBe(true);
+    expect(esMontoValido("25000.50")).toBe(true);
+    expect(esMontoValido("9999.99")).toBe(false);
+    expect(esMontoValido("1000000.01")).toBe(false);
+    expect(esMontoValido("10000.555")).toBe(false);
     expect(esMontoValido("-5")).toBe(false);
     expect(esMontoValido("")).toBe(false);
+  });
+
+  it("acepta cuotas entre 1,01 y 50 con hasta 2 decimales", () => {
+    expect(esCuotaValida("1.01")).toBe(true);
+    expect(esCuotaValida("50")).toBe(true);
+    expect(esCuotaValida("1")).toBe(false);
+    expect(esCuotaValida("50.01")).toBe(false);
+    expect(esCuotaValida("2.555")).toBe(false);
+  });
+
+  it("nombra la liquidación según el estado", () => {
+    expect(etiquetaLiquidacion("GANADA")).toBe("Pagado");
+    expect(etiquetaLiquidacion("PERDIDA")).toBe("Pagado");
+    expect(etiquetaLiquidacion("ANULADA")).toBe("Devuelto");
   });
 
   it("calcula la ganancia potencial redondeada a 2 decimales", () => {

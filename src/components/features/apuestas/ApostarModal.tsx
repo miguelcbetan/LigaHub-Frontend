@@ -8,7 +8,7 @@ import { Modal } from "@/components/ui/Modal";
 import type {
   MiApuestaInput,
   MiMetodoPagoDTO,
-  PartidoDisponibleDTO,
+  PartidoApostableDTO,
   Pronostico,
 } from "@/lib/api/business-aficionados";
 import {
@@ -18,6 +18,8 @@ import {
 } from "@/components/features/boletos/boleto-utils";
 import { cn } from "@/utils/cn";
 import {
+  MONTO_MAXIMO_APUESTA,
+  MONTO_MINIMO_APUESTA,
   PRONOSTICOS,
   PRONOSTICO_LABEL,
   esMontoValido,
@@ -27,8 +29,9 @@ import {
 interface ApostarModalProps {
   open: boolean;
   onClose: () => void;
-  partidos: PartidoDisponibleDTO[];
-  /** Métodos del aficionado; solo se ofrecen los activos. */
+  /** HU-GC-11: partidos habilitados para apostar, con sus cuotas. */
+  partidos: PartidoApostableDTO[];
+  /** Métodos del aficionado; solo se ofrecen los activos y disponibles en el catálogo. */
   metodos: MiMetodoPagoDTO[];
   onApostar: (input: MiApuestaInput) => Promise<void>;
 }
@@ -41,7 +44,11 @@ interface Errores {
 }
 
 export function ApostarModal({ open, onClose, partidos, metodos, onApostar }: ApostarModalProps) {
-  const activos = useMemo(() => metodos.filter((metodo) => metodo.estado === "ACTIVO"), [metodos]);
+  // HU-GC-10: un método que el administrador desactivó en el catálogo no se ofrece.
+  const activos = useMemo(
+    () => metodos.filter((metodo) => metodo.estado === "ACTIVO" && metodo.metodo_pago_activo !== false),
+    [metodos],
+  );
   const [partidoId, setPartidoId] = useState("");
   const [pronostico, setPronostico] = useState<Pronostico | "">("");
   const [monto, setMonto] = useState("");
@@ -72,10 +79,12 @@ export function ApostarModal({ open, onClose, partidos, metodos, onApostar }: Ap
     const encontrados: Errores = {};
     if (!partido) encontrados.partido = "Elige el partido.";
     if (!pronostico) encontrados.pronostico = "Elige tu pronóstico.";
-    if (!esMontoValido(monto)) encontrados.monto = "El monto debe ser mayor que 0 y tener máximo 2 decimales.";
+    if (!esMontoValido(monto)) {
+      encontrados.monto = `El monto debe estar entre ${formatearPesos(MONTO_MINIMO_APUESTA)} y ${formatearPesos(MONTO_MAXIMO_APUESTA)}, con máximo 2 decimales.`;
+    }
     if (!metodoId) encontrados.metodo = "Elige un método de pago activo.";
     setErrores(encontrados);
-    if (Object.keys(encontrados).length || !partido || !pronostico) return;
+    if (Object.keys(encontrados).length || !partido || !pronostico || cuota === undefined) return;
 
     setError("");
     setSubmitting(true);
@@ -85,6 +94,8 @@ export function ApostarModal({ open, onClose, partidos, metodos, onApostar }: Ap
         pronostico,
         monto: Number(monto),
         metodo_pago_aficionado_id: metodoId,
+        // Si el administrador cambió la cuota entretanto, el servidor responde 409.
+        cuota_vista: cuota,
       });
       onClose();
     } catch (caught) {
@@ -101,7 +112,7 @@ export function ApostarModal({ open, onClose, partidos, metodos, onApostar }: Ap
       icon={<Dices />}
       size="lg"
       title="Nueva apuesta"
-      description="La cuota la fija la liga según tu pronóstico."
+      description="La cuota la fija la liga para cada partido y queda fija en tu apuesta."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -125,7 +136,7 @@ export function ApostarModal({ open, onClose, partidos, metodos, onApostar }: Ap
         )}
         <Select
           label="Partido"
-          placeholder={partidos.length ? "Selecciona el partido" : "No hay partidos programados"}
+          placeholder={partidos.length ? "Selecciona el partido" : "No hay partidos abiertos a apuestas"}
           value={partidoId}
           onChange={(event) => setPartidoId(event.target.value)}
           options={partidos.map((item) => ({ value: item.id, label: etiquetaPartido(item) }))}
@@ -162,7 +173,8 @@ export function ApostarModal({ open, onClose, partidos, metodos, onApostar }: Ap
           <Input
             label="Monto"
             type="number"
-            min={0}
+            min={MONTO_MINIMO_APUESTA}
+            max={MONTO_MAXIMO_APUESTA}
             step="0.01"
             value={monto}
             onChange={(event) => setMonto(event.target.value)}
@@ -175,7 +187,7 @@ export function ApostarModal({ open, onClose, partidos, metodos, onApostar }: Ap
             onChange={(event) => setMetodoId(event.target.value)}
             options={activos.map((metodo) => ({
               value: metodo.id,
-              label: `${metodo.metodo_pago_nombre} · ${metodo.referencia}`,
+              label: metodo.referencia ? `${metodo.metodo_pago_nombre} · ${metodo.referencia}` : metodo.metodo_pago_nombre,
             }))}
             error={errores.metodo}
           />
@@ -183,6 +195,11 @@ export function ApostarModal({ open, onClose, partidos, metodos, onApostar }: Ap
         <p role="status" className="text-sm text-zinc-600 dark:text-zinc-400">
           Ganancia potencial:{" "}
           <strong>{ganancia !== undefined ? formatearPesos(ganancia) : "—"}</strong>
+        </p>
+        <p className="rounded-lg border border-co-yellow/50 bg-co-yellow/10 px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300">
+          Apuesta entre {formatearPesos(MONTO_MINIMO_APUESTA)} y {formatearPesos(MONTO_MAXIMO_APUESTA)}.
+          Podrás cancelarla (se te devuelve el valor) solo mientras el partido no haya iniciado;
+          después ya no se puede cancelar ni modificar.
         </p>
       </form>
     </Modal>

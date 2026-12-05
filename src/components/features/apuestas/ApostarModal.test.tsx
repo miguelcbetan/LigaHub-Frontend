@@ -1,20 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MiMetodoPagoDTO, PartidoDisponibleDTO } from "@/lib/api/business-aficionados";
+import type { MiMetodoPagoDTO, PartidoApostableDTO } from "@/lib/api/business-aficionados";
 import { BusinessApiError } from "@/lib/api/business-torneos";
 import { ApostarModal } from "./ApostarModal";
 
-const partido: PartidoDisponibleDTO = {
+const partido: PartidoApostableDTO = {
   id: "p-1",
   fecha_hora: "2026-12-01T20:00:00Z",
   estado: "PROGRAMADO",
-  venta_habilitada: false,
   equipo_local_nombre: "Tigres",
   equipo_visitante_nombre: "Leones",
-  escenario_id: null,
-  escenario_nombre: null,
-  localidades: [],
-  cuotas: { LOCAL: 2, EMPATE: 3, VISITANTE: 2.5 },
+  cuotas: { LOCAL: 1.8, EMPATE: 3.2, VISITANTE: 4.5 },
 };
 const metodo = (id: string, extra: Partial<MiMetodoPagoDTO> = {}): MiMetodoPagoDTO => ({
   id,
@@ -25,6 +21,7 @@ const metodo = (id: string, extra: Partial<MiMetodoPagoDTO> = {}): MiMetodoPagoD
   metodo_pago_id: "visa",
   metodo_pago_nombre: "Visa",
   metodo_pago_tipo: "TARJETA_CREDITO",
+  metodo_pago_activo: true,
   tiene_apuestas: false,
   ...extra,
 });
@@ -32,6 +29,8 @@ const metodos = [
   metodo("1111"),
   metodo("2222", { predeterminado: true }),
   metodo("3333", { estado: "INACTIVO" }),
+  // HU-GC-10: activo para el aficionado, pero desactivado en el catálogo.
+  metodo("4444", { metodo_pago_activo: false }),
 ];
 
 function renderModal(onApostar = vi.fn().mockResolvedValue(undefined)) {
@@ -42,10 +41,16 @@ function renderModal(onApostar = vi.fn().mockResolvedValue(undefined)) {
   return { onApostar, onClose };
 }
 
-describe("ApostarModal", () => {
+function llenar(pronostico: RegExp, monto: string) {
+  fireEvent.change(screen.getByLabelText("Partido"), { target: { value: "p-1" } });
+  fireEvent.click(screen.getByRole("button", { name: pronostico }));
+  fireEvent.change(screen.getByLabelText("Monto"), { target: { value: monto } });
+}
+
+describe("ApostarModal (HU-GC-11)", () => {
   afterEach(cleanup);
 
-  it("ofrece solo métodos activos y preselecciona el predeterminado", () => {
+  it("ofrece solo métodos activos y disponibles, y preselecciona el predeterminado", () => {
     renderModal();
 
     const select = screen.getByLabelText("Método de pago") as HTMLSelectElement;
@@ -53,15 +58,13 @@ describe("ApostarModal", () => {
     expect(select.value).toBe("2222");
   });
 
-  it("muestra la cuota del servidor y la ganancia, y no envía cuota ni estado", async () => {
+  it("muestra la cuota del partido y envía la cuota vista, sin estado ni aficionado", async () => {
     const { onApostar, onClose } = renderModal();
 
-    fireEvent.change(screen.getByLabelText("Partido"), { target: { value: "p-1" } });
-    fireEvent.click(screen.getByRole("button", { name: /Empate/ }));
-    fireEvent.change(screen.getByLabelText("Monto"), { target: { value: "10000" } });
+    llenar(/Empate/, "10000");
 
-    expect(screen.getByRole("button", { name: /Empate.*3\.00/ })).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toMatch(/30\.000/);
+    expect(screen.getByRole("button", { name: /Empate.*3\.20/ })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/32\.000/);
 
     fireEvent.click(screen.getByRole("button", { name: "Apostar" }));
 
@@ -71,34 +74,48 @@ describe("ApostarModal", () => {
       pronostico: "EMPATE",
       monto: 10000,
       metodo_pago_aficionado_id: "2222",
+      cuota_vista: 3.2,
     });
   });
 
-  it("valida pronóstico y monto antes de enviar", () => {
+  it("avisa que solo se puede cancelar antes de iniciar el partido", () => {
+    renderModal();
+
+    expect(screen.getByText(/solo mientras el partido no haya iniciado/)).toBeTruthy();
+  });
+
+  it.each(["9999", "1000001", "10000.555"])("rechaza el monto %s", (monto) => {
     const { onApostar } = renderModal();
 
-    fireEvent.change(screen.getByLabelText("Partido"), { target: { value: "p-1" } });
-    fireEvent.change(screen.getByLabelText("Monto"), { target: { value: "10.555" } });
+    llenar(/Gana local/, monto);
     fireEvent.click(screen.getByRole("button", { name: "Apostar" }));
 
-    expect(screen.getByText("Elige tu pronóstico.")).toBeTruthy();
-    expect(screen.getByText(/máximo 2 decimales/)).toBeTruthy();
+    expect(screen.getByText(/El monto debe estar entre/)).toBeTruthy();
     expect(onApostar).not.toHaveBeenCalled();
   });
 
-  it("muestra el rechazo del servidor y queda abierto", async () => {
+  it("pide el pronóstico antes de enviar", () => {
+    const { onApostar } = renderModal();
+
+    fireEvent.change(screen.getByLabelText("Partido"), { target: { value: "p-1" } });
+    fireEvent.change(screen.getByLabelText("Monto"), { target: { value: "20000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apostar" }));
+
+    expect(screen.getByText("Elige tu pronóstico.")).toBeTruthy();
+    expect(onApostar).not.toHaveBeenCalled();
+  });
+
+  it("muestra el rechazo del servidor (p. ej. cuota cambiada) y queda abierto", async () => {
     const { onClose } = renderModal(
       vi.fn().mockRejectedValue(
-        new BusinessApiError(400, "Las apuestas solo se pueden registrar en partidos programados"),
+        new BusinessApiError(409, "La cuota cambió a 2.10. Revísala antes de apostar"),
       ),
     );
 
-    fireEvent.change(screen.getByLabelText("Partido"), { target: { value: "p-1" } });
-    fireEvent.click(screen.getByRole("button", { name: /Gana local/ }));
-    fireEvent.change(screen.getByLabelText("Monto"), { target: { value: "5000" } });
+    llenar(/Gana local/, "20000");
     fireEvent.click(screen.getByRole("button", { name: "Apostar" }));
 
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("programados"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("La cuota cambió"));
     expect(onClose).not.toHaveBeenCalled();
   });
 });

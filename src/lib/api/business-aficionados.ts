@@ -58,6 +58,8 @@ export interface MiMetodoPagoDTO {
   metodo_pago_id: string;
   metodo_pago_nombre: string;
   metodo_pago_tipo: TipoMetodoPago;
+  /** HU-GC-10: false si el administrador desactivó el método en el catálogo. */
+  metodo_pago_activo: boolean;
   tiene_apuestas: boolean;
 }
 
@@ -87,6 +89,9 @@ export type EstadoBoleta = "PENDIENTE_PAGO" | "ACTIVA" | "USADA" | "ANULADA";
 export type EstadoPago = "PENDIENTE" | "APROBADO" | "RECHAZADO" | "FALLIDO" | "EXPIRADO";
 export type Pronostico = "LOCAL" | "EMPATE" | "VISITANTE";
 export type EstadoApuesta = "PENDIENTE" | "GANADA" | "PERDIDA" | "ANULADA";
+/** HU-GC-11: por qué quedó anulada una apuesta. */
+export type MotivoAnulacionApuesta = "CANCELADA_POR_AFICIONADO" | "PARTIDO_CANCELADO";
+export type CuotasDTO = Record<Pronostico, number>;
 
 export interface PartidoResumenDTO {
   id: string;
@@ -110,7 +115,11 @@ export interface PartidoDisponibleDTO extends PartidoResumenDTO {
   escenario_id: string | null;
   escenario_nombre: string | null;
   localidades: LocalidadDisponibleDTO[];
-  cuotas: Record<Pronostico, number>;
+}
+
+/** HU-GC-11: partido abierto a apuestas con sus cuotas vigentes. */
+export interface PartidoApostableDTO extends PartidoResumenDTO {
+  cuotas: CuotasDTO;
 }
 
 export interface MiBoletaDTO {
@@ -156,6 +165,12 @@ export interface MiApuestaDTO {
   cuota: number;
   ganancia_potencial: number;
   estado: EstadoApuesta;
+  /** Pagado (ganada: monto × cuota, perdida: 0) o devuelto (anulada); null si está pendiente. */
+  valor_liquidado: number | null;
+  fecha_liquidacion: string | null;
+  motivo_anulacion: MotivoAnulacionApuesta | null;
+  /** Pendiente y con el partido sin iniciar. */
+  cancelable: boolean;
   partido: PartidoResumenDTO;
   metodo_pago_aficionado_id: string;
   metodo_pago_referencia: string;
@@ -168,6 +183,21 @@ export interface MiApuestaInput {
   pronostico: Pronostico;
   monto: number;
   metodo_pago_aficionado_id: string;
+  /** Cuota que vio el aficionado; si cambió, el servidor responde 409. */
+  cuota_vista?: number;
+}
+
+/** HU-GC-11: totales de las apuestas del aficionado de la sesión. */
+export interface ResumenApuestasDTO {
+  total_apuestas: number;
+  pendientes: number;
+  ganadas: number;
+  perdidas: number;
+  anuladas: number;
+  total_apostado: number;
+  total_pagado: number;
+  /** Lo pagado por las apuestas ganadas menos lo apostado en ellas. */
+  ganancia_neta: number;
 }
 
 const ME = "/api/business/aficionados/me";
@@ -261,8 +291,24 @@ export const miAficionadoApi = {
     return request<MiApuestaDTO[]>(`${ME}/apuestas`);
   },
 
+  /** HU-GC-11: partidos habilitados para apostar que aún no inician. */
+  partidosApostables() {
+    return request<PartidoApostableDTO[]>(`${ME}/partidos-apostables`);
+  },
+
   apostar(input: MiApuestaInput) {
     return request<MiApuestaDTO>(`${ME}/apuestas`, { method: "POST", body: input });
+  },
+
+  /** Cancela la apuesta (queda anulada y se devuelve el monto). */
+  cancelarApuesta(id: string) {
+    return request<MiApuestaDTO>(`${ME}/apuestas/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+
+  resumenApuestas() {
+    return request<ResumenApuestasDTO>(`${ME}/apuestas/resumen`);
   },
 };
 

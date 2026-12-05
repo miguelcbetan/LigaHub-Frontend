@@ -11,7 +11,7 @@ import type {
   MiMetodoPagoInput,
   MiMetodoPagoUpdate,
 } from "@/lib/api/business-aficionados";
-import { ESTADOS_METODO, MAX_REFERENCIA, TIPO_METODO_LABEL, validarReferencia } from "./metodo-pago-utils";
+import { ESTADOS_METODO, MAX_REFERENCIA, REFERENCIA_POR_TIPO, TIPO_METODO_LABEL, validarReferencia } from "./metodo-pago-utils";
 
 type Props = {
   open: boolean;
@@ -37,11 +37,13 @@ function Formulario(props: Props) {
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const catalogo = props.registro ? [] : props.catalogo;
+  const tipo = registro?.metodo_pago_tipo ?? catalogo.find(({ id }) => id === metodoId)?.tipo;
+  const reglaTipo = tipo ? REFERENCIA_POR_TIPO[tipo] : undefined;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    const errorCampo = validarReferencia(referencia);
+    const errorCampo = validarReferencia(referencia, tipo);
     setErrorReferencia(errorCampo);
     setError(undefined);
     if (errorCampo || (!props.registro && !catalogo.some(({ id }) => id === metodoId))) return;
@@ -92,13 +94,13 @@ function Formulario(props: Props) {
         )}
         <Input
           label="Referencia enmascarada"
-          placeholder="**** 4242"
+          placeholder={reglaTipo?.placeholder ?? "**** 4242"}
           value={referencia}
           maxLength={MAX_REFERENCIA}
           error={errorReferencia}
           onChange={(event) => setReferencia(event.target.value)}
           disabled={saving}
-          required
+          required={reglaTipo?.obligatoria ?? true}
         />
         <label className="flex items-center gap-2 text-sm">
           <input

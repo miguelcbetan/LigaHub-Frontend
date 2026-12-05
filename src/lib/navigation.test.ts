@@ -65,6 +65,19 @@ describe("sports navigation", () => {
     expect(canAccessPath("/metodos-pago-aficionado", fan)).toBe(false);
   });
 
+  it("shows the payment catalog only to roles that can create methods (HU-GC-10)", () => {
+    const admin = buildAccess([
+      { method: "GET", url: "/metodos-pago", model: "MetodoPago" },
+      { method: "POST", url: "/metodos-pago", model: "MetodoPago" },
+    ]);
+    const fan = buildAccess([{ method: "GET", url: "/metodos-pago", model: "MetodoPago" }]);
+
+    expect(etiquetas(admin)).toContain("Métodos de pago");
+    expect(canAccessPath("/metodos-pago", admin)).toBe(true);
+    expect(etiquetas(fan)).not.toContain("Métodos de pago");
+    expect(canAccessPath("/metodos-pago", fan)).toBe(false);
+  });
+
   it("shows habilidades only to roles that can list them", () => {
     const allowed = buildAccess([
       { method: "GET", url: "/habilidades", model: "Habilidad" },

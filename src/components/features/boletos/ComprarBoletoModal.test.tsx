@@ -4,7 +4,6 @@ import type { PartidoDisponibleDTO } from "@/lib/api/business-aficionados";
 import { BusinessApiError } from "@/lib/api/business-torneos";
 import { ComprarBoletoModal } from "./ComprarBoletoModal";
 
-const cuotas = { LOCAL: 2, EMPATE: 3, VISITANTE: 2.5 };
 const clasico: PartidoDisponibleDTO = {
   id: "p-1",
   fecha_hora: "2026-12-01T20:00:00Z",
@@ -18,7 +17,6 @@ const clasico: PartidoDisponibleDTO = {
     { id: "l-1", nombre: "Oriental", precio: 25000, capacidad: 10, disponibles: 3 },
     { id: "l-2", nombre: "Palco", precio: 90000, capacidad: 2, disponibles: 0 },
   ],
-  cuotas,
 };
 const sinEscenario: PartidoDisponibleDTO = {
   ...clasico,

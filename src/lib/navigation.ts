@@ -140,6 +140,13 @@ export const NAV_SECTIONS: NavSection[] = [
         requires: (access) => access.hasPermission("/partidos", "GET"),
       },
       {
+        // HU-GC-10: catálogo de métodos de pago.
+        href: "/metodos-pago",
+        label: "Métodos de pago",
+        icon: CreditCard,
+        requires: (access) => access.hasPermission("/metodos-pago", "POST"),
+      },
+      {
         href: "/metodos-pago-aficionado",
         label: "Métodos de pago de aficionados",
         icon: CreditCard,
