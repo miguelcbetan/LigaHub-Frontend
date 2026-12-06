@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, Plus, RefreshCw } from "lucide-react";
 import { EscenarioTorneoFormModal } from "@/components/features/escenarios-torneo/EscenarioTorneoFormModal";
 import { EscenariosTorneoTable } from "@/components/features/escenarios-torneo/EscenariosTorneoTable";
@@ -9,12 +9,15 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SearchInput } from "@/components/ui/SearchInput";
+import { Select } from "@/components/ui/Field";
 import { useToast } from "@/context/ToastContext";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import {
   businessEscenariosTorneoApi,
   type EscenarioTorneoDTO,
 } from "@/lib/api/business-escenarios-torneo";
+import { businessEscenariosApi, type EscenarioDTO } from "@/lib/api/business-escenarios";
+import { businessTorneosApi, type TorneoDTO } from "@/lib/api/business-torneos";
 import { useAccess } from "@/lib/access";
 
 export default function EscenariosTorneoPage() {
@@ -25,44 +28,109 @@ export default function EscenariosTorneoPage() {
   const [escenariosTorneo, setEscenariosTorneo] = useState<
     EscenarioTorneoDTO[]
   >([]);
+  const [escenarios, setEscenarios] = useState<EscenarioDTO[]>([]);
+  const [torneos, setTorneos] = useState<TorneoDTO[]>([]);
+  const [torneoFiltro, setTorneoFiltro] = useState("");
+  const [escenarioFiltro, setEscenarioFiltro] = useState("");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadingCatalogos, setLoadingCatalogos] = useState(true);
+  const [catalogosError, setCatalogosError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
   const form = useDisclosure<EscenarioTorneoDTO>();
   const confirmDelete = useDisclosure<EscenarioTorneoDTO>();
   const { notify } = useToast();
 
+  const loadCatalogos = useCallback(async () => {
+    setLoadingCatalogos(true);
+    setCatalogosError(null);
+    try {
+      const [listaEscenarios, listaTorneos] = await Promise.all([
+        businessEscenariosApi.findAll(),
+        businessTorneosApi.findAll(),
+      ]);
+      setEscenarios(listaEscenarios);
+      setTorneos(listaTorneos);
+    } catch (caught) {
+      setCatalogosError(
+        caught instanceof Error
+          ? caught.message
+          : "No se pudieron cargar los escenarios y torneos.",
+      );
+    } finally {
+      setLoadingCatalogos(false);
+    }
+  }, []);
+
   const loadEscenariosTorneo = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
-      setEscenariosTorneo(await businessEscenariosTorneoApi.findAll());
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "No se pudieron cargar los escenarios de torneo.",
+      const result = torneoFiltro
+        ? await businessEscenariosTorneoApi.findByTorneo(torneoFiltro)
+        : escenarioFiltro
+          ? await businessEscenariosTorneoApi.findByEscenario(escenarioFiltro)
+          : await businessEscenariosTorneoApi.findAll();
+      if (currentRequest !== requestId.current) return;
+      setEscenariosTorneo(
+        torneoFiltro && escenarioFiltro
+          ? result.filter((asignacion) => asignacion.escenario_id === escenarioFiltro)
+          : result,
       );
+    } catch (caught) {
+      if (currentRequest === requestId.current) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "No se pudieron cargar las asignaciones de escenarios.",
+        );
+      }
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
-  }, []);
+  }, [torneoFiltro, escenarioFiltro]);
 
   useEffect(() => {
     void loadEscenariosTorneo();
   }, [loadEscenariosTorneo]);
 
+  useEffect(() => {
+    void loadCatalogos();
+  }, [loadCatalogos]);
+
+  const escenariosPorId = useMemo(
+    () => new Map(escenarios.map((escenario) => [escenario.id, escenario])),
+    [escenarios],
+  );
+  const torneosPorId = useMemo(
+    () => new Map(torneos.map((torneo) => [torneo.id, torneo])),
+    [torneos],
+  );
+
   const filtered = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     return escenariosTorneo.filter(
-      (escenarioTorneo) =>
-        !normalizedQuery ||
-        escenarioTorneo.escenario_id.toLowerCase().includes(normalizedQuery) ||
-        escenarioTorneo.torneo_id.toLowerCase().includes(normalizedQuery) ||
-        escenarioTorneo.fecha_asignacion.includes(normalizedQuery) ||
-        escenarioTorneo.estado.toLowerCase().includes(normalizedQuery),
+      (asignacion) => {
+        const escenario = escenariosPorId.get(asignacion.escenario_id);
+        const torneo = torneosPorId.get(asignacion.torneo_id);
+        const texto = [
+          escenario?.nombre,
+          escenario?.direccion,
+          torneo?.nombre,
+          asignacion.escenario_id,
+          asignacion.torneo_id,
+          asignacion.fecha_asignacion,
+          asignacion.estado,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return !normalizedQuery || texto.includes(normalizedQuery);
+      },
     );
-  }, [escenariosTorneo, query]);
+  }, [escenariosTorneo, escenariosPorId, torneosPorId, query]);
 
   return (
     <>
@@ -75,7 +143,10 @@ export default function EscenariosTorneoPage() {
             <Button
               variant="secondary"
               leftIcon={<RefreshCw className="size-4" />}
-              onClick={() => void loadEscenariosTorneo()}
+              onClick={() => {
+                void loadCatalogos();
+                void loadEscenariosTorneo();
+              }}
             >
               Actualizar
             </Button>
@@ -83,6 +154,7 @@ export default function EscenariosTorneoPage() {
               <Button
                 leftIcon={<Plus className="size-4" />}
                 onClick={() => form.open()}
+                disabled={loadingCatalogos || !!catalogosError}
               >
                 Asignar escenario
               </Button>
@@ -99,6 +171,14 @@ export default function EscenariosTorneoPage() {
           {error}
         </div>
       )}
+      {catalogosError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-co-red/30 bg-co-red/10 px-4 py-3 text-sm text-co-red"
+        >
+          No se pudieron cargar los catálogos: {catalogosError}
+        </div>
+      )}
 
       <Card className="overflow-hidden">
         <CardHeader
@@ -110,15 +190,49 @@ export default function EscenariosTorneoPage() {
               : `${filtered.length} de ${escenariosTorneo.length} asignaciones`
           }
           action={
-            <SearchInput
-              value={query}
-              onChange={setQuery}
-              placeholder="Buscar asignación"
-            />
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="w-52">
+                <Select
+                  aria-label="Filtrar por torneo"
+                  value={torneoFiltro}
+                  onChange={(event) => setTorneoFiltro(event.target.value)}
+                  disabled={loadingCatalogos || !!catalogosError}
+                  options={[
+                    { value: "", label: "Todos los torneos" },
+                    ...torneos.map((torneo) => ({
+                      value: torneo.id,
+                      label: torneo.nombre,
+                    })),
+                  ]}
+                />
+              </div>
+              <div className="w-52">
+                <Select
+                  aria-label="Filtrar por escenario"
+                  value={escenarioFiltro}
+                  onChange={(event) => setEscenarioFiltro(event.target.value)}
+                  disabled={loadingCatalogos || !!catalogosError}
+                  options={[
+                    { value: "", label: "Todos los escenarios" },
+                    ...escenarios.map((escenario) => ({
+                      value: escenario.id,
+                      label: escenario.nombre,
+                    })),
+                  ]}
+                />
+              </div>
+              <SearchInput
+                value={query}
+                onChange={setQuery}
+                placeholder="Buscar asignación"
+              />
+            </div>
           }
         />
         <EscenariosTorneoTable
           escenariosTorneo={filtered}
+          escenarios={escenarios}
+          torneos={torneos}
           canEdit={canEdit}
           canDelete={canDelete}
           onEdit={(escenarioTorneo) => form.open(escenarioTorneo)}
@@ -131,6 +245,8 @@ export default function EscenariosTorneoPage() {
           open={form.isOpen}
           onClose={form.close}
           escenarioTorneo={form.payload}
+          escenarios={escenarios}
+          torneos={torneos}
           onSubmit={async (input) => {
             if (form.payload) {
               const updated = await businessEscenariosTorneoApi.update(
@@ -142,13 +258,13 @@ export default function EscenariosTorneoPage() {
                   item.id === updated.id ? updated : item,
                 ),
               );
-              notify(
-                `Asignación del escenario “${updated.escenario_id}” actualizada.`,
-              );
+              await loadEscenariosTorneo();
+              notify("Asignación de escenario actualizada.");
             } else {
               const created = await businessEscenariosTorneoApi.create(input);
               setEscenariosTorneo((current) => [created, ...current]);
-              notify(`Escenario “${created.escenario_id}” asignado.`);
+              await loadEscenariosTorneo();
+              notify("Escenario asignado al torneo.");
             }
           }}
         />
@@ -163,8 +279,11 @@ export default function EscenariosTorneoPage() {
           message={
             <>
               ¿Seguro que deseas eliminar la asignación del escenario{" "}
-              <strong>{confirmDelete.payload?.escenario_id}</strong>? Esta
-              acción no se puede deshacer.
+              <strong>
+                {escenariosPorId.get(confirmDelete.payload?.escenario_id ?? "")?.nombre ??
+                  confirmDelete.payload?.escenario_id}
+              </strong>
+              ? No se puede retirar o desactivar si tiene partidos programados o en juego.
             </>
           }
           onConfirm={async () => {
@@ -175,10 +294,7 @@ export default function EscenariosTorneoPage() {
               setEscenariosTorneo((current) =>
                 current.filter((item) => item.id !== escenarioTorneo.id),
               );
-              notify(
-                `Asignación del escenario “${escenarioTorneo.escenario_id}” eliminada.`,
-                "error",
-              );
+              notify("Asignación del escenario retirada.", "success");
             } catch (caught) {
               notify(
                 caught instanceof Error

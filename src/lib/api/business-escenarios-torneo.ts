@@ -83,6 +83,18 @@ export const businessEscenariosTorneoApi = {
     return request<EscenarioTorneoDTO[]>("/api/business/escenarios-torneo");
   },
 
+  findByTorneo(torneoId: string) {
+    return request<EscenarioTorneoDTO[]>(
+      `/api/business/escenarios-torneo/torneo/${encodeURIComponent(torneoId)}`,
+    );
+  },
+
+  findByEscenario(escenarioId: string) {
+    return request<EscenarioTorneoDTO[]>(
+      `/api/business/escenarios-torneo/escenario/${encodeURIComponent(escenarioId)}`,
+    );
+  },
+
   create(input: EscenarioTorneoInput) {
     return request<EscenarioTorneoDTO>("/api/business/escenarios-torneo", {
       method: "POST",

@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Pencil, Plus, TriangleAlert } from "lucide-react";
-import type {
-  EscenarioTorneoDTO,
-  EscenarioTorneoInput,
-  EstadoAsignacionEscenario,
+import {
+  businessEscenariosTorneoApi,
+  type EscenarioTorneoDTO,
+  type EscenarioTorneoInput,
+  type EstadoAsignacionEscenario,
 } from "@/lib/api/business-escenarios-torneo";
-import { businessTorneosApi, type TorneoDTO } from "@/lib/api/business-torneos";
+import type { EscenarioDTO } from "@/lib/api/business-escenarios";
+import type { TorneoDTO } from "@/lib/api/business-torneos";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
@@ -16,6 +18,8 @@ interface EscenarioTorneoFormModalProps {
   open: boolean;
   onClose: () => void;
   onSubmit: (input: EscenarioTorneoInput) => void | Promise<void>;
+  escenarios: EscenarioDTO[];
+  torneos: TorneoDTO[];
   escenarioTorneo?: EscenarioTorneoDTO;
 }
 
@@ -23,9 +27,6 @@ const ESTADOS: { value: EstadoAsignacionEscenario; label: string }[] = [
   { value: "ACTIVO", label: "Activo" },
   { value: "INACTIVO", label: "Inactivo" },
 ];
-
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function todayAsDateInput() {
   const today = new Date();
@@ -39,15 +40,17 @@ export function EscenarioTorneoFormModal({
   open,
   onClose,
   onSubmit,
+  escenarios,
+  torneos,
   escenarioTorneo,
 }: EscenarioTorneoFormModalProps) {
   const [fecha, setFecha] = useState("");
   const [estado, setEstado] = useState<EstadoAsignacionEscenario>("ACTIVO");
   const [escenarioId, setEscenarioId] = useState("");
   const [torneoId, setTorneoId] = useState("");
-  const [torneos, setTorneos] = useState<TorneoDTO[]>([]);
-  const [loadingTorneos, setLoadingTorneos] = useState(false);
-  const [torneosError, setTorneosError] = useState("");
+  const [asignacionesTorneo, setAsignacionesTorneo] = useState<EscenarioTorneoDTO[]>([]);
+  const [loadingAsignaciones, setLoadingAsignaciones] = useState(false);
+  const [asignacionesError, setAsignacionesError] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -57,35 +60,69 @@ export function EscenarioTorneoFormModal({
     setEstado(escenarioTorneo?.estado ?? "ACTIVO");
     setEscenarioId(escenarioTorneo?.escenario_id ?? "");
     setTorneoId(escenarioTorneo?.torneo_id ?? "");
-    setTorneos([]);
-    setLoadingTorneos(true);
-    setTorneosError("");
+    setAsignacionesTorneo([]);
+    setLoadingAsignaciones(false);
+    setAsignacionesError("");
     setError("");
     setSubmitting(false);
+  }, [open, escenarioTorneo]);
 
+  useEffect(() => {
+    if (!open || !torneoId) {
+      setAsignacionesTorneo([]);
+      setLoadingAsignaciones(false);
+      setAsignacionesError("");
+      return;
+    }
     let active = true;
-    void businessTorneosApi
-      .findAll()
+    setAsignacionesTorneo([]);
+    setLoadingAsignaciones(true);
+    setAsignacionesError("");
+    void businessEscenariosTorneoApi
+      .findByTorneo(torneoId)
       .then((result) => {
-        if (active) setTorneos(result);
+        if (active) setAsignacionesTorneo(result);
       })
       .catch((caught: unknown) => {
         if (active) {
-          setTorneosError(
+          setAsignacionesError(
             caught instanceof Error
               ? caught.message
-              : "No se pudieron cargar los torneos.",
+              : "No se pudieron consultar las asignaciones del torneo.",
           );
         }
       })
       .finally(() => {
-        if (active) setLoadingTorneos(false);
+        if (active) setLoadingAsignaciones(false);
       });
 
     return () => {
       active = false;
     };
-  }, [open, escenarioTorneo]);
+  }, [open, torneoId]);
+
+  const torneosElegibles = useMemo(
+    () =>
+      torneos.filter(
+        (torneo) =>
+          torneo.id === escenarioTorneo?.torneo_id ||
+          (torneo.activo && torneo.estado !== "FINALIZADO"),
+      ),
+    [torneos, escenarioTorneo],
+  );
+  const escenariosDisponibles = useMemo(
+    () =>
+      escenarios.filter(
+        (escenario) =>
+          escenario.id === escenarioTorneo?.escenario_id ||
+          !asignacionesTorneo.some(
+            (asignacion) =>
+              asignacion.id !== escenarioTorneo?.id &&
+              asignacion.escenario_id === escenario.id,
+          ),
+      ),
+    [escenarios, asignacionesTorneo, escenarioTorneo],
+  );
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -94,12 +131,16 @@ export function EscenarioTorneoFormModal({
       setError("Selecciona la fecha de asignación.");
       return;
     }
-    if (!UUID_PATTERN.test(escenarioId.trim())) {
-      setError("Ingresa un UUID válido para el escenario.");
+    if (loadingAsignaciones || asignacionesError) {
+      setError(asignacionesError || "Espera a que se carguen las asignaciones del torneo.");
       return;
     }
-    if (!UUID_PATTERN.test(torneoId) || !torneos.some(({ id }) => id === torneoId)) {
-      setError("Selecciona un torneo existente.");
+    if (!torneosElegibles.some(({ id }) => id === torneoId)) {
+      setError("Selecciona un torneo activo que no haya finalizado.");
+      return;
+    }
+    if (!escenariosDisponibles.some(({ id }) => id === escenarioId)) {
+      setError("Selecciona un escenario disponible para este torneo.");
       return;
     }
 
@@ -109,8 +150,8 @@ export function EscenarioTorneoFormModal({
       await onSubmit({
         fecha_asignacion: fecha,
         estado,
-        escenario_id: escenarioId.trim(),
-        torneo_id: torneoId.trim(),
+        escenario_id: escenarioId,
+        torneo_id: torneoId,
       });
       onClose();
     } catch (caught) {
@@ -134,7 +175,7 @@ export function EscenarioTorneoFormModal({
           ? "Editar escenario de torneo"
           : "Asignar escenario a torneo"
       }
-      description="Completa los datos de la asignación que se registrará en Business."
+      description="Asocia un escenario registrado con un torneo activo. No se pueden repetir asociaciones."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -183,37 +224,51 @@ export function EscenarioTorneoFormModal({
             options={ESTADOS}
           />
         </div>
-        <Input
-          label="ID del escenario"
-          placeholder="UUID del escenario"
-          value={escenarioId}
-          onChange={(event) => setEscenarioId(event.target.value)}
-          required
-        />
         <Select
           label="Torneo"
           placeholder={
-            loadingTorneos
-              ? "Cargando torneos…"
-              : torneos.length
-                ? "Selecciona un torneo"
-                : "No hay torneos disponibles"
+            torneosElegibles.length
+              ? "Selecciona un torneo"
+              : "No hay torneos disponibles"
           }
           value={torneoId}
-          onChange={(event) => setTorneoId(event.target.value)}
-          options={torneos.map((torneo) => ({
+          onChange={(event) => {
+            setTorneoId(event.target.value);
+            setEscenarioId("");
+            setError("");
+          }}
+          options={torneosElegibles.map((torneo) => ({
             value: torneo.id,
-            label: `${torneo.nombre} — ${torneo.id}`,
+            label: torneo.nombre,
           }))}
-          disabled={loadingTorneos || !!torneosError || torneos.length === 0}
           required
         />
+        <Select
+          label="Escenario"
+          placeholder={
+            !torneoId
+              ? "Primero selecciona un torneo"
+              : loadingAsignaciones
+                ? "Consultando disponibilidad…"
+                : escenariosDisponibles.length
+                  ? "Selecciona un escenario"
+                  : "No hay escenarios disponibles para este torneo"
+          }
+          value={escenarioId}
+          onChange={(event) => setEscenarioId(event.target.value)}
+          options={escenariosDisponibles.map((escenario) => ({
+            value: escenario.id,
+            label: `${escenario.nombre} · ${escenario.direccion}`,
+          }))}
+          disabled={!torneoId || loadingAsignaciones || !!asignacionesError}
+          required
+        />
+        {asignacionesError && (
+          <p role="alert" className="text-sm text-co-red">
+            No se pudo consultar la disponibilidad: {asignacionesError}
+          </p>
+        )}
       </form>
-      {torneosError && (
-        <p role="alert" className="text-sm text-co-red">
-          No se pudieron cargar los torneos: {torneosError}
-        </p>
-      )}
     </Modal>
   );
 }

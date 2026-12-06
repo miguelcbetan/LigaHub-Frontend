@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { PartidoGolesSection } from "@/components/features/anotaciones/PartidoGolesSection";
 import { marcadorDe } from "@/components/features/anotaciones/anotacion-utils";
+import { SeguimientoPartidoSection } from "./SeguimientoPartidoSection";
 import {
   ESTADO_LABEL,
   ESTADO_TONE,
@@ -119,6 +120,10 @@ export function PartidoDetalleModal({
           </div>
         ))}
       </dl>
+      <SeguimientoPartidoSection
+        open={open}
+        partido={item}
+      />
       <PartidoGolesSection
         partido={item}
         {...goles}

@@ -2,12 +2,16 @@
 
 import { MapPin, Pencil, Trash2 } from "lucide-react";
 import type { EscenarioTorneoDTO } from "@/lib/api/business-escenarios-torneo";
+import type { EscenarioDTO } from "@/lib/api/business-escenarios";
+import type { TorneoDTO } from "@/lib/api/business-torneos";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { IconButton } from "@/components/ui/IconButton";
 
 interface EscenariosTorneoTableProps {
   escenariosTorneo: EscenarioTorneoDTO[];
+  escenarios: EscenarioDTO[];
+  torneos: TorneoDTO[];
   canEdit: boolean;
   canDelete: boolean;
   onEdit: (escenarioTorneo: EscenarioTorneoDTO) => void;
@@ -27,11 +31,15 @@ const STATE_TONE: Record<EscenarioTorneoDTO["estado"], "success" | "neutral"> =
 
 export function EscenariosTorneoTable({
   escenariosTorneo,
+  escenarios,
+  torneos,
   canEdit,
   canDelete,
   onEdit,
   onDelete,
 }: EscenariosTorneoTableProps) {
+  const escenariosPorId = new Map(escenarios.map((escenario) => [escenario.id, escenario]));
+  const torneosPorId = new Map(torneos.map((torneo) => [torneo.id, torneo]));
   const columns: Column<EscenarioTorneoDTO>[] = [
     {
       key: "escenario_id",
@@ -41,20 +49,28 @@ export function EscenariosTorneoTable({
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-co-blue/10 text-co-blue dark:bg-co-blue-light/15 dark:text-co-blue-light">
             <MapPin className="size-4" />
           </span>
-          <span className="font-medium text-zinc-900 dark:text-zinc-100">
-            {escenarioTorneo.escenario_id}
-          </span>
+          <div className="min-w-0">
+            <span className="block truncate font-medium text-zinc-900 dark:text-zinc-100">
+              {escenariosPorId.get(escenarioTorneo.escenario_id)?.nombre ?? "Escenario no disponible"}
+            </span>
+            <span className="block truncate text-xs text-zinc-500">
+              {escenariosPorId.get(escenarioTorneo.escenario_id)?.direccion ?? escenarioTorneo.escenario_id}
+            </span>
+          </div>
         </div>
       ),
     },
     {
       key: "torneo_id",
-      header: "Torneo (UUID)",
+      header: "Torneo",
       hideOnMobile: true,
       cell: (escenarioTorneo) => (
-        <span className="text-zinc-600 dark:text-zinc-400">
-          {escenarioTorneo.torneo_id}
-        </span>
+        <div>
+          <span className="block font-medium text-zinc-900 dark:text-zinc-100">
+            {torneosPorId.get(escenarioTorneo.torneo_id)?.nombre ?? "Torneo no disponible"}
+          </span>
+          <span className="block text-xs text-zinc-500">{escenarioTorneo.torneo_id}</span>
+        </div>
       ),
     },
     {
