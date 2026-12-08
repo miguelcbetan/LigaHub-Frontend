@@ -1,16 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, CircleStop, Play, Radio } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   businessPosicionesEspacialesApi,
+  type ConfiguracionSeguimientoDTO,
   type PosicionEspacialDTO,
 } from "@/lib/api/business-posiciones-espaciales";
+import {
+  businessDeportesApi,
+  esPlantillaCancha,
+} from "@/lib/api/business-deportes";
 import {
   businessEquipoJugadorApi,
   type EquipoJugadorDTO,
 } from "@/lib/api/business-equipo-jugador";
+import {
+  businessJugadoresApi,
+  type JugadorDTO,
+} from "@/lib/api/business-jugadores";
+import { usersApi } from "@/lib/api/users";
+import type { UserResponseDTO } from "@/lib/api/types";
 import { createPosicionesSocket } from "@/lib/realtime/posiciones-socket";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -31,6 +42,7 @@ type PartidoSeguimientoDTO = Pick<
 interface SeguimientoPartidoSectionProps {
   open: boolean;
   partido: PartidoSeguimientoDTO;
+  deporteId: string | null;
 }
 
 function isAdministradorDeportivo(roleNames: string[]) {
@@ -90,6 +102,7 @@ function mergeRecentPositions(
 export function SeguimientoPartidoSection({
   open,
   partido,
+  deporteId,
 }: SeguimientoPartidoSectionProps) {
   const {
     id: partidoId,
@@ -109,9 +122,17 @@ export function SeguimientoPartidoSection({
   const [latestPositions, setLatestPositions] = useState<PosicionEspacialDTO[]>([]);
   const [recentPositions, setRecentPositions] = useState<PosicionEspacialDTO[]>([]);
   const [roster, setRoster] = useState<EquipoJugadorDTO[]>([]);
+  const [jugadoresCatalogo, setJugadoresCatalogo] = useState<JugadorDTO[]>([]);
+  const [usuarios, setUsuarios] = useState<UserResponseDTO[]>([]);
+  const [plantillaDeporte, setPlantillaDeporte] = useState<string | null>(null);
+  const [cargandoPlantilla, setCargandoPlantilla] = useState(false);
+  const [errorPlantilla, setErrorPlantilla] = useState("");
+  const [configuracionCancha, setConfiguracionCancha] =
+    useState<ConfiguracionSeguimientoDTO | null>(null);
   const [statusError, setStatusError] = useState("");
   const [historyError, setHistoryError] = useState("");
   const [rosterError, setRosterError] = useState("");
+  const [nombresError, setNombresError] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
   const [socketError, setSocketError] = useState("");
@@ -119,6 +140,58 @@ export function SeguimientoPartidoSection({
     "disconnected",
   );
   const joinedRef = useRef(false);
+  const jugadoresPorId = useMemo(
+    () => new Map(jugadoresCatalogo.map((jugador) => [jugador.id, jugador])),
+    [jugadoresCatalogo],
+  );
+  const usuariosPorId = useMemo(
+    () => new Map(usuarios.map((usuario) => [usuario.id, usuario])),
+    [usuarios],
+  );
+
+  useEffect(() => {
+    if (!open || !token) return;
+    let current = true;
+    setPlantillaDeporte(null);
+    setErrorPlantilla("");
+    setCargandoPlantilla(true);
+
+    if (!deporteId) {
+      setErrorPlantilla("No se pudo determinar el deporte asociado al torneo de este partido.");
+      setCargandoPlantilla(false);
+      return () => {
+        current = false;
+      };
+    }
+
+    void businessDeportesApi
+      .findAll()
+      .then((deportes) => {
+        if (!current) return;
+        const deporte = deportes.find((item) => item.id === deporteId);
+        if (!deporte) {
+          setErrorPlantilla("No se encontró el deporte asociado al torneo de este partido.");
+          return;
+        }
+        setPlantillaDeporte(deporte.plantilla_cancha ?? null);
+      })
+      .catch((error: unknown) => {
+        if (current) {
+          setErrorPlantilla(
+            error instanceof Error
+              ? `No se pudo cargar la plantilla del deporte: ${error.message}`
+              : "No se pudo cargar la plantilla del deporte asociado al torneo.",
+          );
+        }
+      })
+      .finally(() => {
+        if (current) setCargandoPlantilla(false);
+      });
+
+    return () => {
+      current = false;
+    };
+  }, [open, token, deporteId]);
 
   useEffect(() => {
     if (!open || !token) return;
@@ -128,16 +201,23 @@ export function SeguimientoPartidoSection({
     setStatusError("");
     setHistoryError("");
     setRosterError("");
+    setNombresError("");
     setActionError("");
     setSocketError("");
     setLatestPositions([]);
     setRecentPositions([]);
     setRoster([]);
+    setJugadoresCatalogo([]);
+    setUsuarios([]);
+    setConfiguracionCancha(null);
 
     void businessPosicionesEspacialesApi
       .estadoSeguimiento(partidoId)
       .then((result) => {
-        if (current) setActive(result.activo);
+        if (current) {
+          setActive(result.activo);
+          setConfiguracionCancha(result);
+        }
       })
       .catch((error: unknown) => {
         if (current) {
@@ -183,6 +263,25 @@ export function SeguimientoPartidoSection({
       })
       .finally(() => {
         if (current) setLoadingRoster(false);
+      });
+
+    void Promise.all([
+      businessJugadoresApi.findAll(),
+      usersApi.findAll(),
+    ])
+      .then(([jugadores, users]) => {
+        if (!current) return;
+        setJugadoresCatalogo(jugadores);
+        setUsuarios(users);
+      })
+      .catch((error: unknown) => {
+        if (current) {
+          setNombresError(
+            error instanceof Error
+              ? error.message
+              : "No se pudieron cargar los nombres de los jugadores.",
+          );
+        }
       });
 
     return () => {
@@ -249,6 +348,7 @@ export function SeguimientoPartidoSection({
       if (start) {
         const result = await businessPosicionesEspacialesApi.iniciarSeguimiento(partidoId);
         setActive(result.estado === "activo");
+        setConfiguracionCancha(result);
         setActionNotice(
           `Seguimiento iniciado: ${result.jugadores} jugadores${
             result.pelota ? " y pelota asignada." : "; sin pelota asignada."
@@ -298,14 +398,27 @@ export function SeguimientoPartidoSection({
       }
     }
 
-    const jugadores: JugadorEnCancha[] = [...disponibles].map(([jugadorId, equipo]) => ({
-      jugadorId,
-      equipo,
-      numero: ++numeracion[equipo],
-      posicion: posicionesPorJugador.get(jugadorId),
-    }));
+    const jugadores: JugadorEnCancha[] = [...disponibles].map(([jugadorId, equipo]) => {
+      const numero = ++numeracion[equipo];
+      const jugador = jugadoresPorId.get(jugadorId);
+      const nombre = jugador
+        ? usuariosPorId.get(jugador.user_id)?.name?.trim()
+        : undefined;
+      const nombreEquipo =
+        equipo === "local" ? equipoLocalNombre ?? "Local" : equipoVisitanteNombre ?? "Visitante";
+      return {
+        jugadorId,
+        nombre: nombre || `${nombreEquipo} · jugador ${numero}`,
+        equipo,
+        numero,
+        posicion: posicionesPorJugador.get(jugadorId),
+      };
+    });
     const jugadoresPosicionados = jugadores.filter(({ posicion }) => posicion).length;
     const idsJugadores = new Set(disponibles.keys());
+    const nombresPorJugador = new Map(
+      jugadores.map(({ jugadorId, nombre }) => [jugadorId, nombre]),
+    );
     const historial = recentPositions
       .filter(
         (posicion) =>
@@ -320,6 +433,7 @@ export function SeguimientoPartidoSection({
       jugadoresPosicionados,
       posicionPelota,
       historial,
+      nombresPorJugador,
     };
   })();
 
@@ -365,7 +479,13 @@ export function SeguimientoPartidoSection({
             <Button
               leftIcon={<Play className="size-4" />}
               loading={loadingAction}
-              disabled={estadoPartido !== "EN_JUEGO" || active === null || loadingStatus}
+              disabled={
+                estadoPartido !== "EN_JUEGO" ||
+                active === null ||
+                loadingStatus ||
+                cargandoPlantilla ||
+                !esPlantillaCancha(plantillaDeporte)
+              }
               onClick={() => void changeTracking(true)}
             >
               Iniciar seguimiento
@@ -405,11 +525,22 @@ export function SeguimientoPartidoSection({
         </div>
         {loadingRoster && <p className="mb-2 text-xs text-zinc-500">Cargando jugadores del partido…</p>}
         {rosterError && <p role="alert" className="mb-2 text-sm text-co-red">{rosterError}</p>}
+        {nombresError && (
+          <p role="alert" className="mb-2 text-sm text-co-red">
+            No se pudieron consultar los nombres de los jugadores: {nombresError}
+          </p>
+        )}
         <CanchaSeguimiento
           equipoLocal={equipoLocalNombre ?? "Equipo local"}
           equipoVisitante={equipoVisitanteNombre ?? "Equipo visitante"}
           jugadores={jugadoresEnCancha.jugadores}
           posicionPelota={jugadoresEnCancha.posicionPelota}
+          plantillaDeporte={plantillaDeporte}
+          plantillaSeguimiento={configuracionCancha?.plantilla_cancha ?? null}
+          dimensiones={configuracionCancha?.dimensiones_cancha ?? null}
+          sistemaCoordenadas={configuracionCancha?.sistema_coordenadas ?? null}
+          cargandoPlantilla={cargandoPlantilla || loadingStatus}
+          errorPlantilla={errorPlantilla}
         />
         {historyError && <p role="alert" className="mt-3 text-sm text-co-red">{historyError}</p>}
         <details className="mt-3">
@@ -427,8 +558,9 @@ export function SeguimientoPartidoSection({
                 >
                   <span className="font-medium">
                     {position.pelota_id
-                      ? `Pelota · ${position.pelota_id}`
-                      : `Jugador · ${position.jugador_id}`}
+                      ? "Pelota"
+                      : jugadoresEnCancha.nombresPorJugador.get(position.jugador_id ?? "") ??
+                        "Jugador"}
                   </span>
                   <span className="text-zinc-600 dark:text-zinc-400">
                     x: {position.x} m · y: {position.y} m · {position.tiempo_segundos} s

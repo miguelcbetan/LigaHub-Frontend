@@ -1,4 +1,5 @@
 import { request } from "./business-torneos";
+import type { PlantillaCancha } from "./business-deportes";
 
 export interface PosicionEspacialDTO {
   id: string;
@@ -10,12 +11,33 @@ export interface PosicionEspacialDTO {
   pelota_id: string | null;
 }
 
-export interface EstadoSeguimientoDTO {
+export interface DimensionesCanchaDTO {
+  largo_m: number;
+  ancho_m: number;
+  ancho_individuales_m?: number;
+  lineas_individuales_y_m?: [number, number];
+  lineas_dobles_y_m?: [number, number];
+}
+
+export interface SistemaCoordenadasDTO {
+  unidad: string;
+  origen: string;
+  eje_x: string;
+  eje_y: string;
+}
+
+export interface ConfiguracionSeguimientoDTO {
+  plantilla_cancha: PlantillaCancha | string | null;
+  dimensiones_cancha: DimensionesCanchaDTO | null;
+  sistema_coordenadas: SistemaCoordenadasDTO;
+}
+
+export interface EstadoSeguimientoDTO extends ConfiguracionSeguimientoDTO {
   partido_id: string;
   activo: boolean;
 }
 
-export interface InicioSeguimientoDTO {
+export interface InicioSeguimientoDTO extends ConfiguracionSeguimientoDTO {
   partido_id: string;
   estado: "activo";
   jugadores: number;

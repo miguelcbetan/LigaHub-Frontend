@@ -2,7 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Pencil, Plus, TriangleAlert } from "lucide-react";
-import type { DeporteDTO, DeporteInput } from "@/lib/api/business-deportes";
+import {
+  esPlantillaCancha,
+  type DeporteDTO,
+  type DeporteInput,
+} from "@/lib/api/business-deportes";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea } from "@/components/ui/Field";
@@ -26,6 +30,7 @@ export function DeporteFormModal({
 }: DeporteFormModalProps) {
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
+  const [plantillaCancha, setPlantillaCancha] = useState("");
   const [padreId, setPadreId] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -34,6 +39,7 @@ export function DeporteFormModal({
     if (!open) return;
     setNombre(deporte?.nombre ?? "");
     setDescripcion(deporte?.descripcion ?? "");
+    setPlantillaCancha(deporte?.plantilla_cancha ?? "");
     setPadreId(deporte?.deporte_padre_id ?? "");
     setError("");
     setSubmitting(false);
@@ -52,6 +58,10 @@ export function DeporteFormModal({
       setError(`El nombre no puede superar ${NOMBRE_MAX} caracteres.`);
       return;
     }
+    if (!esPlantillaCancha(plantillaCancha)) {
+      setError("Selecciona una plantilla de cancha para el deporte.");
+      return;
+    }
 
     setError("");
     setSubmitting(true);
@@ -59,6 +69,7 @@ export function DeporteFormModal({
       await onSubmit({
         nombre: nombre.trim(),
         descripcion: descripcion.trim(),
+        plantilla_cancha: plantillaCancha,
         deporte_padre_id: padreId || null,
       });
       onClose();
@@ -113,6 +124,18 @@ export function DeporteFormModal({
           onChange={(event) => setDescripcion(event.target.value)}
           required
           rows={3}
+        />
+        <Select
+          label="Plantilla de cancha"
+          value={plantillaCancha}
+          onChange={(event) => setPlantillaCancha(event.target.value)}
+          placeholder="Selecciona una plantilla"
+          options={[
+            { value: "FUTBOL", label: "Fútbol (105 × 68 m)" },
+            { value: "BALONCESTO", label: "Baloncesto (28 × 15 m)" },
+            { value: "TENIS", label: "Tenis (23,77 × 10,97 m)" },
+          ]}
+          required
         />
         <Select
           label="Deporte padre"

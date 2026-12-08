@@ -123,6 +123,9 @@ export function PartidoDetalleModal({
       <SeguimientoPartidoSection
         open={open}
         partido={item}
+        deporteId={
+          catalogos.torneos.find(({ id }) => id === item.torneo_id)?.deporte_id ?? null
+        }
       />
       <PartidoGolesSection
         partido={item}

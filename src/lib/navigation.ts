@@ -13,6 +13,7 @@ import {
   MapPin,
   Medal,
   MessageCircle,
+  CircleDot,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -138,6 +139,12 @@ export const NAV_SECTIONS: NavSection[] = [
         label: "Partidos",
         icon: Swords,
         requires: (access) => access.hasPermission("/partidos", "GET"),
+      },
+      {
+        href: "/pelotas",
+        label: "Pelotas",
+        icon: CircleDot,
+        requires: (access) => access.hasPermission("/pelotas", "GET"),
       },
       {
         // HU-GC-10: catálogo de métodos de pago.

@@ -27,8 +27,14 @@ import {
   businessPartidosApi,
   type PartidoDTO,
 } from "@/lib/api/business-partidos";
+import {
+  businessPelotasApi,
+  type PelotaDTO,
+} from "@/lib/api/business-pelotas";
 import { businessTorneosApi } from "@/lib/api/business-torneos";
+import { describeError } from "@/lib/api/http";
 import { useAccess } from "@/lib/access";
+import { cambiarPelotaAsignada } from "@/components/features/partidos/partido-pelota-utils";
 
 /** Un catálogo que falla (p. ej. sin permiso) se deja vacío en vez de romper la página. */
 async function orEmpty<T>(promise: Promise<T[]>): Promise<T[]> {
@@ -44,6 +50,8 @@ export default function PartidosPage() {
   const canCreate = access.hasPermission("/partidos", "POST");
   const canEdit = access.hasPermission("/partidos/{id}", "PATCH");
   const canDelete = access.hasPermission("/partidos/{id}", "DELETE");
+  const canListPelotas = access.hasPermission("/pelotas", "GET");
+  const canUpdatePelotas = access.hasPermission("/pelotas/{id}", "PATCH");
   // HU-GC-11: apertura de apuestas del partido y reintento de liquidación.
   const permisosApuestas = {
     canVer: access.hasPermission("/partidos/{id}/apuestas", "GET"),
@@ -57,6 +65,8 @@ export default function PartidosPage() {
     canDelete: access.hasPermission("/anotaciones/{id}", "DELETE"),
   };
   const [partidos, setPartidos] = useState<PartidoDTO[]>([]);
+  const [pelotas, setPelotas] = useState<PelotaDTO[]>([]);
+  const [pelotasError, setPelotasError] = useState("");
   const [catalogos, setCatalogos] = useState<PartidoCatalogos>(CATALOGOS_VACIOS);
   const [torneoFiltro, setTorneoFiltro] = useState("");
   const [query, setQuery] = useState("");
@@ -82,7 +92,21 @@ export default function PartidosPage() {
           orEmpty(businessEscenariosApi.findAll()),
           orEmpty(businessEscenariosTorneoApi.findAll()),
         ]);
+      const pelotaResult = canListPelotas
+        ? await businessPelotasApi
+            .findAll()
+            .then((items) => ({ items, error: "" }))
+            .catch((caught: unknown) => ({
+              items: [],
+              error: describeError(caught, "No se pudieron consultar las pelotas."),
+            }))
+        : {
+            items: [],
+            error: "No tienes permiso para consultar pelotas.",
+          };
       setPartidos(lista);
+      setPelotas(pelotaResult.items);
+      setPelotasError(pelotaResult.error);
       setCatalogos({ torneos, fases, equipos, inscripciones, escenarios, escenariosTorneo });
     } catch (caught) {
       setError(
@@ -91,7 +115,7 @@ export default function PartidosPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canListPelotas]);
 
   useEffect(() => {
     void load();
@@ -226,26 +250,97 @@ export default function PartidosPage() {
           onClose={form.close}
           partido={form.payload}
           catalogos={catalogos}
-          onSubmit={async (input) => {
+          pelotas={pelotas}
+          canAssignPelota={canListPelotas && canUpdatePelotas && !pelotasError}
+          pelotasError={pelotasError || undefined}
+          onSubmit={async ({ partido: input, pelotaId }) => {
             if (form.payload) {
               const finaliza =
                 form.payload.estado === "EN_JUEGO" && input.estado === "FINALIZADO";
               const cancela = input.estado === "CANCELADO";
               const updated = await businessPartidosApi.update(form.payload.id, input);
-              replace(updated);
+              let partidoActualizado = updated;
+              if ((form.payload.pelota?.id ?? null) !== pelotaId) {
+                try {
+                  const asignacion = await cambiarPelotaAsignada(
+                    updated.id,
+                    form.payload.pelota?.id ?? null,
+                    pelotaId,
+                  );
+                  partidoActualizado = {
+                    ...updated,
+                    pelota: asignacion.asignada
+                      ? {
+                          id: asignacion.asignada.id,
+                          marca: asignacion.asignada.marca,
+                          modelo: asignacion.asignada.modelo,
+                          talla: asignacion.asignada.talla,
+                          estado: asignacion.asignada.estado,
+                          partido_id: updated.id,
+                        }
+                      : null,
+                  };
+                  setPelotas((current) =>
+                    current.map((pelota) => {
+                      if (pelota.id === asignacion.desasignada?.id) {
+                        return asignacion.desasignada;
+                      }
+                      if (pelota.id === asignacion.asignada?.id) {
+                        return asignacion.asignada;
+                      }
+                      return pelota;
+                    }),
+                  );
+                } catch (caught) {
+                  notify(
+                    `El partido se actualizó, pero no se pudo cambiar su pelota: ${describeError(caught, "Error inesperado.")}`,
+                    "error",
+                  );
+                  await load();
+                  return;
+                }
+              }
+              replace(partidoActualizado);
               notify(
                 finaliza
-                  ? `Partido “${titulo(updated)}” finalizado. Sus apuestas quedaron liquidadas y se enviará el resumen a quienes tienen boleta o apuesta.`
+                  ? `Partido “${titulo(partidoActualizado)}” finalizado. Sus apuestas quedaron liquidadas y se enviará el resumen a quienes tienen boleta o apuesta.`
                   : cancela
-                    ? `Partido “${titulo(updated)}” cancelado. Sus apuestas pendientes quedaron anuladas.`
-                    : `Partido “${titulo(updated)}” actualizado.`,
+                    ? `Partido “${titulo(partidoActualizado)}” cancelado. Sus apuestas pendientes quedaron anuladas.`
+                    : `Partido “${titulo(partidoActualizado)}” actualizado.`,
               );
             } else {
               const created = await businessPartidosApi.create(input);
-              setPartidos((current) => [created, ...current]);
-              notify(
-                `Partido “${titulo(created)}” registrado. Se notificará por correo a los aficionados de ambos equipos.`,
-              );
+              let partidoCreado = created;
+              let mensaje = `Partido “${titulo(created)}” registrado. Se notificará por correo a los aficionados de ambos equipos.`;
+              if (pelotaId) {
+                try {
+                  const asignada = await businessPelotasApi.update(pelotaId, {
+                    partido_id: created.id,
+                  });
+                  partidoCreado = {
+                    ...created,
+                    pelota: {
+                      id: asignada.id,
+                      marca: asignada.marca,
+                      modelo: asignada.modelo,
+                      talla: asignada.talla,
+                      estado: asignada.estado,
+                      partido_id: created.id,
+                    },
+                  };
+                  setPelotas((current) =>
+                    current.map((pelota) => (pelota.id === asignada.id ? asignada : pelota)),
+                  );
+                  mensaje += ` Pelota “${asignada.marca} ${asignada.modelo}” asignada.`;
+                } catch (caught) {
+                  mensaje += ` No se pudo asignar la pelota: ${describeError(caught, "Error inesperado.")} Puedes asignarla después desde la edición del partido.`;
+                  notify(mensaje, "error");
+                  setPartidos((current) => [created, ...current]);
+                  return;
+                }
+              }
+              setPartidos((current) => [partidoCreado, ...current]);
+              notify(mensaje);
             }
           }}
         />

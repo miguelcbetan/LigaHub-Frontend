@@ -29,7 +29,14 @@ export interface PartidoDTO {
   boletas?: { id: string }[];
   apuestas?: { id: string }[];
   anotaciones?: AnotacionDTO[];
-  pelota?: { id: string; marca: string; modelo: string } | null;
+  pelota?: {
+    id: string;
+    marca: string;
+    modelo: string;
+    talla?: number;
+    estado?: "NUEVA" | "USADA" | "DESGASTADA";
+    partido_id?: string | null;
+  } | null;
 }
 
 export interface PartidoInput {

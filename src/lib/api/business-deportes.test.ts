@@ -19,6 +19,7 @@ describe("business sports API", () => {
         id: "550e8400-e29b-41d4-a716-446655440020",
         nombre: "Fútbol",
         descripcion: "Fútbol once",
+        plantilla_cancha: "FUTBOL",
         deporte_padre_id: null,
       },
     ];
@@ -72,6 +73,7 @@ describe("business sports API", () => {
     await businessDeportesApi.create({
       nombre: "Fútbol",
       descripcion: "Fútbol once",
+      plantilla_cancha: "FUTBOL",
       deporte_padre_id: null,
     });
     await businessDeportesApi.update("d-1", { deporte_padre_id: null });
@@ -84,6 +86,7 @@ describe("business sports API", () => {
         JSON.stringify({
           nombre: "Fútbol",
           descripcion: "Fútbol once",
+          plantilla_cancha: "FUTBOL",
           deporte_padre_id: null,
         }),
       ],

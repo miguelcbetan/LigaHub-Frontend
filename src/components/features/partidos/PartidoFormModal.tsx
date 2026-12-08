@@ -7,6 +7,7 @@ import type {
   PartidoDTO,
   PartidoInput,
 } from "@/lib/api/business-partidos";
+import type { PelotaDTO } from "@/lib/api/business-pelotas";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input, Select } from "@/components/ui/Field";
@@ -24,9 +25,17 @@ import {
 interface PartidoFormModalProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (input: PartidoInput) => void | Promise<void>;
+  onSubmit: (submission: PartidoFormSubmission) => void | Promise<void>;
   catalogos: PartidoCatalogos;
   partido?: PartidoDTO;
+  pelotas: PelotaDTO[];
+  canAssignPelota: boolean;
+  pelotasError?: string;
+}
+
+export interface PartidoFormSubmission {
+  partido: PartidoInput;
+  pelotaId: string | null;
 }
 
 const ESTADOS = (Object.keys(ESTADO_LABEL) as EstadoPartido[]).map((value) => ({
@@ -40,12 +49,16 @@ export function PartidoFormModal({
   onSubmit,
   catalogos,
   partido,
+  pelotas,
+  canAssignPelota,
+  pelotasError,
 }: PartidoFormModalProps) {
   const [torneoId, setTorneoId] = useState("");
   const [faseId, setFaseId] = useState("");
   const [localId, setLocalId] = useState("");
   const [visitanteId, setVisitanteId] = useState("");
   const [escenarioId, setEscenarioId] = useState("");
+  const [pelotaId, setPelotaId] = useState("");
   const [fechaHora, setFechaHora] = useState("");
   const [estado, setEstado] = useState<EstadoPartido>("PROGRAMADO");
   const [ventaHabilitada, setVentaHabilitada] = useState(false);
@@ -60,6 +73,7 @@ export function PartidoFormModal({
     setLocalId(partido?.equipo_local_id ?? "");
     setVisitanteId(partido?.equipo_visitante_id ?? "");
     setEscenarioId(partido?.escenario_id ?? "");
+    setPelotaId(partido?.pelota?.id ?? "");
     setFechaHora(partido ? toDateTimeInput(partido.fecha_hora) : "");
     setEstado(partido?.estado ?? "PROGRAMADO");
     setVentaHabilitada(partido?.venta_habilitada ?? false);
@@ -105,6 +119,27 @@ export function PartidoFormModal({
   }, [catalogos, torneoId, fase, partido]);
 
   const escenarios = escenariosDelTorneo(catalogos, torneoId);
+  const pelotasDisponibles = pelotas.filter(
+    (pelota) => !pelota.partido_id || pelota.partido_id === partido?.id,
+  );
+  const pelotaActualDisponible =
+    partido?.pelota && !pelotasDisponibles.some(({ id }) => id === partido.pelota?.id)
+      ? [{
+          id: partido.pelota.id,
+          marca: partido.pelota.marca,
+          modelo: partido.pelota.modelo,
+          talla: partido.pelota.talla ?? 0,
+          estado: partido.pelota.estado ?? "USADA",
+          partido_id: partido.id,
+        } satisfies PelotaDTO]
+      : [];
+  const opcionesPelota = [
+    { value: "", label: "Sin pelota asignada" },
+    ...[...pelotaActualDisponible, ...pelotasDisponibles].map((pelota) => ({
+      value: pelota.id,
+      label: `${pelota.marca} ${pelota.modelo} · talla ${pelota.talla} · ${pelota.estado.toLowerCase()}`,
+    })),
+  ];
   const nombreEquipo = (id: string) =>
     catalogos.equipos.find((equipo) => equipo.id === id)?.nombre ?? id;
 
@@ -144,7 +179,7 @@ export function PartidoFormModal({
     setError("");
     setSubmitting(true);
     try {
-      await onSubmit(input);
+      await onSubmit({ partido: input, pelotaId: pelotaId || null });
       onClose();
     } catch (caught) {
       setError(
@@ -229,6 +264,20 @@ export function PartidoFormModal({
             required
           />
         </div>
+
+        <Select
+          label="Pelota del partido (opcional)"
+          hint={
+            pelotasError ??
+            (canAssignPelota
+              ? "Solo se ofrecen pelotas sin asignar o la pelota actual de este partido."
+              : "Necesitas permiso para consultar pelotas y permiso PATCH /pelotas/{id} para asignarlas.")
+          }
+          value={pelotaId}
+          onChange={(event) => setPelotaId(event.target.value)}
+          options={opcionesPelota}
+          disabled={soloEstado || !canAssignPelota || Boolean(pelotasError)}
+        />
 
         {faseId && equipos.length < 2 && !soloEstado && (
           <p role="status" className="text-sm text-zinc-500">

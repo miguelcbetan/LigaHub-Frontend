@@ -17,6 +17,20 @@ describe("sports navigation", () => {
     expect(canAccessPath("/deportes", access)).toBe(true);
   });
 
+  it("shows pelota management only to roles that can list pelotas", () => {
+    const allowed = buildAccess([
+      { method: "GET", url: "/pelotas", model: "Pelota" },
+    ]);
+    const denied = buildAccess([
+      { method: "GET", url: "/partidos", model: "Partido" },
+    ]);
+
+    expect(etiquetas(allowed)).toContain("Pelotas");
+    expect(canAccessPath("/pelotas", allowed)).toBe(true);
+    expect(etiquetas(denied)).not.toContain("Pelotas");
+    expect(canAccessPath("/pelotas", denied)).toBe(false);
+  });
+
   it("hides sports management from roles without sports permissions", () => {
     const access = buildAccess([
       { method: "GET", url: "/torneos", model: "Torneo" },

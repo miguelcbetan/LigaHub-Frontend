@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PartidoDTO } from "@/lib/api/business-partidos";
+import type { PelotaDTO } from "@/lib/api/business-pelotas";
 import { PartidoFormModal } from "./PartidoFormModal";
 import type { PartidoCatalogos } from "./partido-utils";
 
@@ -39,7 +40,15 @@ const catalogos: PartidoCatalogos = {
 function renderModal(props: Partial<Parameters<typeof PartidoFormModal>[0]> = {}) {
   const onSubmit = vi.fn();
   render(
-    <PartidoFormModal open onClose={vi.fn()} onSubmit={onSubmit} catalogos={catalogos} {...props} />,
+    <PartidoFormModal
+      open
+      onClose={vi.fn()}
+      onSubmit={onSubmit}
+      catalogos={catalogos}
+      pelotas={[]}
+      canAssignPelota
+      {...props}
+    />,
   );
   return onSubmit;
 }
@@ -81,13 +90,71 @@ describe("PartidoFormModal", () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
     expect(onSubmit).toHaveBeenCalledWith({
-      fecha_hora: new Date("2026-12-05T20:00").toISOString(),
-      equipo_local_id: "e-1",
-      equipo_visitante_id: "e-2",
-      fase_id: "f-1",
-      estado: "PROGRAMADO",
-      venta_habilitada: false,
+      partido: {
+        fecha_hora: new Date("2026-12-05T20:00").toISOString(),
+        equipo_local_id: "e-1",
+        equipo_visitante_id: "e-2",
+        fase_id: "f-1",
+        estado: "PROGRAMADO",
+        venta_habilitada: false,
+      },
+      pelotaId: null,
     });
+  });
+
+  it("permite elegir solo pelotas sin asignar al registrar un partido", () => {
+    const ocupada: PelotaDTO = {
+      id: "pelota-ocupada",
+      marca: "Adidas",
+      modelo: "League",
+      talla: 5,
+      estado: "USADA",
+      partido_id: "p-otro",
+    };
+    const disponible: PelotaDTO = {
+      ...ocupada,
+      id: "pelota-libre",
+      modelo: "Pro",
+      partido_id: null,
+    };
+    renderModal({ pelotas: [ocupada, disponible] });
+
+    expect(optionLabels("Pelota del partido (opcional)")).toEqual([
+      "Sin pelota asignada",
+      "Adidas Pro · talla 5 · usada",
+    ]);
+  });
+
+  it("mantiene la pelota actual seleccionada y permite reemplazarla al editar", async () => {
+    const actual: PelotaDTO = {
+      id: "pelota-actual",
+      marca: "Nike",
+      modelo: "Flight",
+      talla: 5,
+      estado: "USADA",
+      partido_id: "p-1",
+    };
+    const libre: PelotaDTO = {
+      ...actual,
+      id: "pelota-libre",
+      marca: "Adidas",
+      partido_id: null,
+    };
+    const onSubmit = renderModal({
+      partido: { ...partidoBase, pelota: actual },
+      pelotas: [actual, libre],
+    });
+
+    const pelotaSelect = select("Pelota del partido (opcional)") as HTMLSelectElement;
+    expect(pelotaSelect.value).toBe("pelota-actual");
+    fireEvent.change(pelotaSelect, { target: { value: "pelota-libre" } });
+    fireEvent.change(select("Estado"), { target: { value: "CANCELADO" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ pelotaId: "pelota-libre" }),
+    );
   });
 
   // HU-GE-04: la venta de boletos exige escenario.
@@ -120,7 +187,10 @@ describe("PartidoFormModal", () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
     expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ venta_habilitada: true, escenario_id: "s-1" }),
+      expect.objectContaining({
+        partido: expect.objectContaining({ venta_habilitada: true, escenario_id: "s-1" }),
+        pelotaId: null,
+      }),
     );
   });
 
@@ -180,9 +250,12 @@ describe("PartidoFormModal", () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
     const input = onSubmit.mock.calls[0][0];
     expect(input).toEqual(
-      expect.objectContaining({ estado: "FINALIZADO", escenario_id: "s-1" }),
+      expect.objectContaining({
+        partido: expect.objectContaining({ estado: "FINALIZADO", escenario_id: "s-1" }),
+        pelotaId: null,
+      }),
     );
-    expect(input).not.toHaveProperty("goles_local");
+    expect(input.partido).not.toHaveProperty("goles_local");
   });
 
   it("un partido programado no ofrece pasar directo a finalizado", () => {

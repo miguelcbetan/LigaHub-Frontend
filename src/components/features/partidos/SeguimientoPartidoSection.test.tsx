@@ -1,9 +1,12 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SeguimientoPartidoSection } from "./SeguimientoPartidoSection";
 
 const mocks = vi.hoisted(() => ({
   useAuth: vi.fn(),
+  findAllDeportes: vi.fn(),
+  findAllJugadores: vi.fn(),
+  findAllUsuarios: vi.fn(),
   estadoSeguimiento: vi.fn(),
   findByPartido: vi.fn(),
   findByEquipo: vi.fn(),
@@ -28,6 +31,17 @@ vi.mock("@/lib/api/business-posiciones-espaciales", () => ({
     iniciarSeguimiento: mocks.iniciarSeguimiento,
     detenerSeguimiento: mocks.detenerSeguimiento,
   },
+}));
+vi.mock("@/lib/api/business-deportes", () => ({
+  businessDeportesApi: { findAll: mocks.findAllDeportes },
+  esPlantillaCancha: (value: string | null) =>
+    value === "FUTBOL" || value === "BALONCESTO" || value === "TENIS",
+}));
+vi.mock("@/lib/api/business-jugadores", () => ({
+  businessJugadoresApi: { findAll: mocks.findAllJugadores },
+}));
+vi.mock("@/lib/api/users", () => ({
+  usersApi: { findAll: mocks.findAllUsuarios },
 }));
 vi.mock("@/lib/api/business-equipo-jugador", () => ({
   businessEquipoJugadorApi: { findByEquipo: mocks.findByEquipo },
@@ -76,11 +90,23 @@ const partido = {
   pelota: { id: "ball-1", marca: "LigaHub", modelo: "Pro" },
 };
 
+const configuracionCancha = {
+  plantilla_cancha: "FUTBOL",
+  dimensiones_cancha: { largo_m: 105, ancho_m: 68 },
+  sistema_coordenadas: {
+    unidad: "m",
+    origen: "esquina inferior izquierda",
+    eje_x: "largo",
+    eje_y: "ancho",
+  },
+};
+
 function renderSection() {
   return render(
     <SeguimientoPartidoSection
       open
       partido={partido}
+      deporteId="sport-1"
     />,
   );
 }
@@ -96,9 +122,23 @@ describe("SeguimientoPartidoSection", () => {
       token: "jwt",
       user: { roleNames: ["Aficionado"] },
     });
+    mocks.findAllDeportes.mockResolvedValue([
+      { id: "sport-1", nombre: "Fútbol", plantilla_cancha: "FUTBOL" },
+    ]);
+    mocks.findAllJugadores.mockResolvedValue([
+      { id: "player-1", user_id: 1 },
+      { id: "player-2", user_id: 2 },
+      { id: "player-4", user_id: 4 },
+    ]);
+    mocks.findAllUsuarios.mockResolvedValue([
+      { id: 1, name: "Ana García" },
+      { id: 2, name: "Luis Pérez" },
+      { id: 4, name: "Tomás Gómez" },
+    ]);
     mocks.estadoSeguimiento.mockResolvedValue({
       partido_id: "partido-1",
       activo: true,
+      ...configuracionCancha,
     });
     mocks.findByPartido.mockResolvedValue([position, visitorPosition, ballPosition]);
     mocks.findByEquipo.mockImplementation(async (equipoId: string) =>
@@ -129,7 +169,15 @@ describe("SeguimientoPartidoSection", () => {
       "#dc2626",
     );
     expect(screen.queryByTestId("marcador-player-2")).toBeNull();
-    expect(screen.getByTitle("player-2")).toBeTruthy();
+    expect(screen.getByText("Luis Pérez")).toBeTruthy();
+    expect(screen.queryByText("player-2")).toBeNull();
+    const history = screen.getByText(/Historial reciente/).closest("details");
+    if (!history) throw new Error("No se encontró el historial del seguimiento.");
+    const historySummary = history.querySelector("summary");
+    if (!historySummary) throw new Error("No se encontró el control del historial.");
+    fireEvent.click(historySummary);
+    expect(within(history).getByText("Ana García")).toBeTruthy();
+    expect(within(history).queryByText("Jugador · player-1")).toBeNull();
     expect(screen.queryByRole("button", { name: /seguimiento/i })).toBeNull();
     expect(mocks.estadoSeguimiento).toHaveBeenCalledWith("partido-1");
     expect(mocks.findByPartido).toHaveBeenCalledWith("partido-1");
@@ -176,6 +224,7 @@ describe("SeguimientoPartidoSection", () => {
       estado: "activo",
       jugadores: 22,
       pelota: true,
+      ...configuracionCancha,
     });
 
     renderSection();
@@ -198,12 +247,14 @@ describe("SeguimientoPartidoSection", () => {
     mocks.estadoSeguimiento.mockResolvedValue({
       partido_id: "partido-1",
       activo: false,
+      ...configuracionCancha,
     });
 
     render(
       <SeguimientoPartidoSection
         open
         partido={{ ...partido, estado: "PROGRAMADO" as const }}
+        deporteId="sport-1"
       />,
     );
 
@@ -211,5 +262,30 @@ describe("SeguimientoPartidoSection", () => {
       await screen.findByRole("button", { name: "Iniciar seguimiento" }),
     ).toHaveProperty("disabled", true);
     expect(mocks.iniciarSeguimiento).not.toHaveBeenCalled();
+  });
+
+  it("does not draw a court when the tournament sport has an unsupported template", async () => {
+    mocks.findAllDeportes.mockResolvedValue([
+      { id: "sport-1", nombre: "Deporte personalizado", plantilla_cancha: "OTRA" },
+    ]);
+
+    renderSection();
+
+    expect(
+      await screen.findByText(/no tiene una plantilla de cancha válida/i),
+    ).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /Cancha de/ })).toBeNull();
+  });
+
+  it("uses readable player labels instead of UUIDs when names cannot be loaded", async () => {
+    mocks.findAllJugadores.mockRejectedValue(new Error("Acceso denegado"));
+
+    renderSection();
+
+    expect(await screen.findAllByText("Once Caldas · jugador 1")).toHaveLength(2);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudieron consultar los nombres",
+    );
+    expect(screen.queryByText("player-1")).toBeNull();
   });
 });
